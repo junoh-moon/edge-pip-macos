@@ -41,6 +41,7 @@ final class MediaLink {
     private var reader: DispatchSourceRead?
     private var pending = Data()
     private var socketPath: String?
+    var hasPlayerConnection: Bool { reader != nil }
     private(set) var browserPID: pid_t?
     private(set) var state: MediaState?
 

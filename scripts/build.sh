@@ -9,8 +9,19 @@ cp Resources/Info.plist "$app/Contents/"
 cp Resources/{AppIcon.icns,MenuBarTemplate.pdf,PiPTitles.txt} "$app/Contents/Resources/"
 
 if [[ -n "${EDGE_PIP_RELEASE_VERSION:-}" ]]; then
+    plutil -replace EdgePiPReleaseBuild -bool true "$app/Contents/Info.plist"
     plutil -replace CFBundleShortVersionString -string "$EDGE_PIP_RELEASE_VERSION" "$app/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "${EDGE_PIP_BUILD_NUMBER:?}" "$app/Contents/Info.plist"
+    controls="$app/Contents/Resources/EdgePiPControls"
+    mkdir -p "$controls"
+    cp -R extension/. "$controls/"
+    python3 - "$controls/manifest.json" "$EDGE_PIP_RELEASE_VERSION" <<'PYTHON'
+import json, pathlib, sys
+path = pathlib.Path(sys.argv[1])
+manifest = json.loads(path.read_text())
+manifest["version"] = sys.argv[2]
+path.write_text(json.dumps(manifest, ensure_ascii=False, indent=2) + "\n")
+PYTHON
 fi
 
 read -r -a archs <<< "${EDGE_PIP_ARCHS:-$(uname -m)}"

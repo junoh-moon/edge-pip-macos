@@ -8,14 +8,15 @@ Use Microsoft Edge’s built-in Picture-in-Picture (PiP) button to keep watching
 
 - For ordinary videos, the Mac app shows one floating PiP window across Spaces. Edge’s original PiP window supplies the video frames from offscreen and resizes with the floating window.
 - Hover over the video to resize it, close PiP, or return to the original tab. The Edge extension connects the controls to the video. You can play or pause, seek, adjust the volume, and skip to the previous or next video when the site supports it.
+- Over a full-screen app, drag PiP to the top-right corner to tile it flush with the display edges in the top-right quarter.
 - For protected playback on services such as TVING, the Mac app pauses screen capture and Edge shows its native PiP window. The app resumes capture for ordinary videos once protected playback ends. Video and audio are never saved to disk.
 
 ## Download and install
 
-Download both files from the same [GitHub release](https://github.com/junoh-moon/edge-pip-macos/releases/latest). The **DMG contains the Mac app** for Apple silicon and Intel Macs. The **ZIP contains the Edge extension**. You’ll need macOS 15 or later, Microsoft Edge, and Python 3. Public builds use an ad hoc signature and are not notarized by Apple.
+Download the DMG from the latest [GitHub release](https://github.com/junoh-moon/edge-pip-macos/releases/latest). The **DMG contains the Mac app** for Apple silicon and Intel Macs. The DMG includes the Edge extension. A separate Controls ZIP is also available. You’ll need macOS 15 or later, Microsoft Edge, and Python 3. Public builds use an ad hoc signature and are not notarized by Apple.
 
 1. Open the DMG and copy `Edge PiP.app` to Applications. Keep the DMG open for step 3.
-2. Unzip the extension into a folder you’ll keep. In Edge, open `edge://extensions`, turn on **Developer mode**, and choose **Load unpacked**. Select the folder containing `manifest.json`.
+2. In Edge, open `edge://extensions`, enable **Developer mode**, and select **Load unpacked**. Press ⌘⇧G and select `/Applications/Edge PiP.app/Contents/Resources/EdgePiPControls`.
 3. Run this command in Terminal to connect the extension to the Mac app.
 
    ```sh
@@ -44,13 +45,19 @@ Local builds use ad hoc signing by default. To preserve permissions across your 
 
 ## Releases
 
-When app, extension, resource, or build-script changes land on `main`, GitHub Actions publishes the DMG, extension ZIP, and SHA-256 checksums together. The version combines the app’s major and minor version numbers with the first-parent commit count on `main` through the release commit. The tag and both packages share that version. Rerunning the workflow for the same commit preserves the published release.
+When app, extension, resource, or build-script changes land on `main`, GitHub Actions publishes the DMG, app update ZIP, extension ZIP, and SHA-256 checksums together. The version combines the app’s major and minor version numbers with the first-parent commit count on `main` through the release commit. The tag and packages share that version. Rerunning the workflow for the same commit preserves the published release.
 
 ```sh
 python3 scripts/release-version.py
 python3 scripts/package-release.py
 ./scripts/publish-release.sh
 ```
+
+### Automatic updates
+
+The release app checks GitHub at startup and every six hours. It verifies the update ZIP against the SHA-256 digest from GitHub, checks the app identifier, version and code signature, then replaces and relaunches the app once PiP is idle. The menu bar provides an automatic update toggle and a manual check. Install the app in a writable folder.
+
+To update the extension files along with the app, use **Load unpacked** in Edge, press ⌘⇧G and select `/Applications/Edge PiP.app/Contents/Resources/EdgePiPControls`. If migrating from the standalone ZIP, remove the previously loaded extension and load this folder once. Restart Edge or reload the extension to activate new code. macOS may request permissions again after an ad-hoc signed update.
 
 ## Test resolution and window recovery
 

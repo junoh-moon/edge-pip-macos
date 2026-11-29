@@ -1,8 +1,9 @@
 Edge PiP 설치 (macOS 15 이상)
 
 1. Edge PiP.app을 Applications에 복사하십시오.
-2. 같은 GitHub 릴리스의 Edge-PiP-Controls ZIP을 보관할 폴더에 풀고 Edge에서 edge://extensions 를 여십시오.
-   개발자 모드를 켜고 ‘압축 풀린 확장 로드’에서 manifest.json이 있는 폴더를 선택하십시오.
+2. Edge에서 edge://extensions 를 열고 개발자 모드를 켜십시오. ‘압축 풀린 확장 로드’ 창에서
+   ⌘⇧G를 누르고 /Applications/Edge PiP.app/Contents/Resources/EdgePiPControls 를 입력한 뒤 선택하십시오.
+   이전에 확장 ZIP을 풀어 설치했다면 해당 확장을 제거하고 이 폴더를 한 번 등록하십시오.
 3. 디스크 이미지를 연 상태에서 터미널로 아래 명령을 실행하십시오. Python 3가 필요합니다.
    python3 "/Volumes/Edge PiP/Setup/register-host.py" "/Applications/Edge PiP.app/Contents/MacOS/EdgePiPRelay"
 4. 응용 프로그램 폴더에서 Edge PiP를 실행하고 화면 기록과 손쉬운 사용 권한을 허용하십시오.
@@ -10,3 +11,8 @@ Edge PiP 설치 (macOS 15 이상)
 
 공개 빌드는 임시 서명을 사용하며 Apple 공증을 받지 않았습니다.
 기존에 개인 인증서로 서명해 사용하던 앱을 공개 빌드로 교체하면 macOS에서 권한을 다시 요청할 수 있습니다.
+
+앱은 실행 시와 이후 6시간마다 GitHub 안정 릴리스를 확인합니다. 새 버전을 검증한 뒤 PiP가 종료되면
+같은 위치에 설치하고 재실행합니다. 메뉴 막대에서 자동 업데이트를 끄거나 수동으로 확인할 수 있습니다.
+앱 안의 확장 파일도 갱신됩니다. Edge를 다시 시작하거나 edge://extensions 에서 새로고침하면 적용됩니다.
+다른 폴더의 확장 ZIP을 사용하면 확장은 수동 갱신 대상입니다. 임시 서명 빌드는 업데이트 후 권한을 다시 요청할 수 있습니다.

@@ -27,9 +27,17 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Build and verify both packages
+      - name: Test capture recovery, window placement and release updates
+        run: |
+          xcrun swiftc Sources/CaptureWatchdog.swift Tests/StalledPlayback.swift -o "$RUNNER_TEMP/stall-test"
+          "$RUNNER_TEMP/stall-test"
+          xcrun swiftc Sources/PiPPlacement.swift Tests/FullscreenPlacement.swift -o "$RUNNER_TEMP/placement-test"
+          "$RUNNER_TEMP/placement-test"
+          xcrun swiftc Sources/ReleaseUpdate.swift Tests/ReleaseUpdates.swift -o "$RUNNER_TEMP/update-test"
+          "$RUNNER_TEMP/update-test"
+      - name: Build and verify packages
         run: python3 scripts/package-release.py
-      - name: Publish both files in one release
+      - name: Publish installer, extension and app update
         env:
           GH_TOKEN: ${{ github.token }}
         run: ./scripts/publish-release.sh

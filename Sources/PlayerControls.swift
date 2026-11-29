@@ -51,6 +51,10 @@ final class VideoView: NSView {
     private let stamp = NSTextField(labelWithString:"")
     private let grip = Grip()
     var didPlace: (() -> Void)?
+    var didDrag: (() -> Void)?
+    private var dragStart: NSRect?
+    private var releasedFrame: NSRect?
+    var draggingWindow: Bool { dragStart != nil }
     var command: ((String, Double?) -> Void)?
     private var media: MediaState?
     private var tracking: NSTrackingArea?
@@ -160,7 +164,26 @@ final class VideoView: NSView {
         return hit
     }
     override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
-    override func mouseDown(with event:NSEvent) { if !compact { window?.performDrag(with:event);didPlace?() } }
+    override func mouseDown(with event: NSEvent) {
+        guard !compact, let window else { return }
+        dragStart = window.frame
+        releasedFrame = nil
+        window.performDrag(with: event)
+    }
+
+    func finishWindowDrag() {
+        // WindowServer can consume mouse-up after performDrag returns.
+        guard let dragStart, let window, NSEvent.pressedMouseButtons & 1 == 0 else { return }
+        let frame = window.frame
+        // Let macOS finish tiling before interpreting the placement.
+        guard releasedFrame == frame else {
+            releasedFrame = frame
+            return
+        }
+        self.dragStart = nil
+        releasedFrame = nil
+        if frame != dragStart { didDrag?() }
+    }
     private func symbol(_ b:NSButton,_ name:String,_ label:String) {
         guard b.toolTip != label else { return }
         b.image=NSImage(systemSymbolName:name,accessibilityDescription:nil); b.toolTip=label;b.setAccessibilityLabel(label)

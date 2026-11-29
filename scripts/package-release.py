@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build a universal DMG and unpacked Edge extension from the checked-out commit."""
+"""Build the universal installer, app update and unpacked Edge extension."""
 import hashlib
 import json
 import os
@@ -52,23 +52,25 @@ with tempfile.TemporaryDirectory(prefix="edge-pip-release-") as scratch:
         "-volname", "Edge PiP", "-srcfolder", volume, dmg)
     run("hdiutil", "verify", "-quiet", dmg)
 
+    update_zip = out / f"Edge-PiP-{version}-macOS.zip"
+    run("/usr/bin/ditto", "-c", "-k", "--keepParent", bundle, update_zip)
+    with zipfile.ZipFile(update_zip) as check:
+        if check.testzip() or "Edge PiP.app/Contents/MacOS/EdgePiP" not in check.namelist():
+            sys.exit("Invalid app update archive.")
+
     extension = out / f"Edge-PiP-Controls-{version}.zip"
+    controls = bundle / "Contents/Resources/EdgePiPControls"
     with zipfile.ZipFile(extension, "w") as dest:
-        for file in sorted((src / "extension").rglob("*")):
+        for file in sorted(controls.rglob("*")):
             if not file.is_file():
                 continue
-            entry = zipfile.ZipInfo(file.relative_to(src / "extension").as_posix())
+            entry = zipfile.ZipInfo(file.relative_to(controls).as_posix())
             entry.create_system = 3
             entry.external_attr = 0o100644 << 16
-            data = file.read_bytes()
-            if entry.filename == "manifest.json":
-                manifest = json.loads(data)
-                manifest["version"] = version
-                data = (json.dumps(manifest, ensure_ascii=False, indent=2) + "\n").encode()
-            dest.writestr(entry, data, compress_type=zipfile.ZIP_DEFLATED)
+            dest.writestr(entry, file.read_bytes(), compress_type=zipfile.ZIP_DEFLATED)
     with zipfile.ZipFile(extension) as check:
         if check.testzip() or json.loads(check.read("manifest.json"))["version"] != version:
             sys.exit("Invalid extension package.")
-    sums = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in (dmg, extension)]
+    sums = [f"{hashlib.sha256(f.read_bytes()).hexdigest()}  {f.name}\n" for f in (dmg, extension, update_zip)]
     (out / "SHA256SUMS.txt").write_text("".join(sums))
 print(out)

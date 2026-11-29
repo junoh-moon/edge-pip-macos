@@ -1,6 +1,7 @@
 import AppKit
 import AVFoundation
 import ScreenCaptureKit
+import OSLog
 
 private let edgeIdentifier = "com.microsoft.edgemac"
 let pipTitles: Set<String> = {
@@ -46,7 +47,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var configuredPixels = CGSize.zero
     private var wantedPixels = CGSize.zero
     private var resizeTask: Task<Void, Never>?
-    private(set) var lastFrameAt: TimeInterval = 0
+    private(set) var lastOutputAt = ProcessInfo.processInfo.systemUptime
+    var receivedFrame: Bool { watchdog.lastFrame != nil }
+    private var droppedFrame = false
+    var watchdog = CaptureWatchdog()
 
     init(view: VideoView, hasDisplayedFrame: Bool = false) {
         self.view = view
@@ -56,7 +60,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     var stream: SCStream?
     var onFrame: (() -> Void)?
     var onStop: (() -> Void)?
-    var cancelled = false
+    private(set) var cancelled = false
     var starting = false
     private(set) var hasFrame = false
 
@@ -83,6 +87,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
             throw error
         }
         starting = false
+        lastOutputAt = ProcessInfo.processInfo.systemUptime
         if cancelled { try? await stream.stopCapture() }
     }
 
@@ -138,16 +143,23 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
               let raw = info[.status] as? Int, let status = SCFrameStatus(rawValue: raw) else { return }
         // Keep the last ordinary frame during a Space transition. Ending the session
         // or switching to protected playback detaches and clears the display layer.
+        if status == .idle, receivedFrame, !droppedFrame {
+            // The stream is responsive and the source image has not changed.
+            lastOutputAt = ProcessInfo.processInfo.systemUptime
+        }
         guard status == .complete, sample.imageBuffer != nil else { return }
         followSourceResolution(info, stream: stream)
         let renderer = view.video.sampleBufferRenderer
         if renderer.requiresFlushToResumeDecoding { renderer.flush() }
-        guard renderer.isReadyForMoreMediaData else { return }
+        if renderer.status == .failed { onStop?(); return }
+        guard renderer.isReadyForMoreMediaData else { droppedFrame = true; return }
         let metadata = unsafeBitCast(CFArrayGetValueAtIndex(attachments, 0), to: CFMutableDictionary.self)
         CFDictionarySetValue(metadata, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
                              Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         renderer.enqueue(sample)
-        lastFrameAt = ProcessInfo.processInfo.systemUptime
+        droppedFrame = false
+        lastOutputAt = ProcessInfo.processInfo.systemUptime
+        watchdog.recordFrame(at: lastOutputAt)
         if !hasFrame { hasFrame = true; onFrame?() }
     }
 
@@ -158,6 +170,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         }
     }
     func stop() {
+        guard !cancelled else { return }
         cancelled = true
         resizeTask?.cancel()
         onFrame = nil; onStop = nil
@@ -175,9 +188,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let toolbarControls = VideoView(frame:.zero)
     var capture: Capture?
     var source: WindowInfo?
+    private let updater = AppUpdater()
     let link = MediaLink()
     var listening = false
     var savedFrame: NSRect?
+    private var tiledTopRight = false
     var lastRepaired: TimeInterval = 0
     var offDisplaySince: TimeInterval?
     var nativeVisibleSince: TimeInterval?
@@ -185,7 +200,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var retryAfter: TimeInterval = 0
     var timer: Timer?
     var spaceObserver: NSObjectProtocol?
-    var settle: DispatchWorkItem?
+    private let logger = Logger(subsystem: "local.edgepip.companion", category: "capture")
     let captureGuard = CaptureGuard()
     var resumeAfter: TimeInterval = 0
     var allowed = false
@@ -244,6 +259,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         menu.addItem(state)
         menu.addItem(.separator())
+        updater.start(menu: menu, idle: { [weak self] in
+            guard let self else { return false }
+            return self.listening && !self.link.hasPlayerConnection && !self.captureGuard.isBlockingCapture
+        }, suspendLink: { [weak self] suspend in
+            guard let self else { return }
+            if suspend {
+                self.listening = false
+                self.link.stop()
+                self.reset()
+            } else {
+                self.listening = self.link.start()
+            }
+        })
         menu.addItem(withTitle: "손쉬운 사용 권한 설정…", action: #selector(accessibilitySettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "화면 기록 권한 설정…", action: #selector(settings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Edge PiP 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
@@ -259,22 +287,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             if self.offDisplaySince != nil { self.offDisplaySince = self.now }
+            self.capture?.watchdog.spaceChanged(at: self.now)
             self.tick()
-            self.settle?.cancel()
-            let settled = DispatchWorkItem { [weak self] in
-                guard let self, self.presentMirror, let capture=self.capture,
-                      let pip=self.source, let screen=pip.display,
-                      self.link.state?.paused != true, self.now-capture.lastFrameAt>0.55 else { return }
-                // Restart only a stalled stream. Both streams use the same surface,
-                // so the last frame remains on screen until the new stream delivers.
-                capture.stop()
-                self.beginCapture(pip,screen:screen,reusing:capture)
-
-            }
-            self.settle = settled
-            DispatchQueue.main.asyncAfter(deadline:.now()+0.55, execute:settled)
         }
-        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in self?.tick() }
+        let timer = Timer(timeInterval: 0.25, repeats: true) { [weak self] _ in
+            self?.capture?.view.finishWindowDrag()
+            self?.updater.installIfIdle()
+            self?.tick()
+        }
         timer.tolerance = 0.06
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
@@ -295,9 +315,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         if state.title != text { state.title = text; menuItem.button?.toolTip = text }
     }
     func tick() {
+        guard !updater.relaunching else { return }
         if captureGuard.isBlockingCapture || link.state?.useNativePiP == true {
             resumeAfter = now + 0.55
-            settle?.cancel()
             toolbar.orderOut(nil)
             stopCapture()
             source = nil
@@ -313,6 +333,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         // The extension identifies the active video. Until it does, leave Edge's own window alone.
         guard let media = link.state, let browserPID = link.browserPID else { reset(); return }
+        defer {
+            if presentMirror, let capture, !capture.cancelled, let pip = source, let screen = pip.display {
+                checkCapture(capture, source: pip, screen: screen, media: media)
+            }
+        }
         if let held = parked {
             if !held.running {
                 held.restore()
@@ -337,8 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 return
             }
         }
-        let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
-        let visible = raw.compactMap(WindowInfo.init)
+        let visible = windowsOnScreen()
         func matches(_ w: WindowInfo) -> Bool {
             w.pid == browserPID &&
                 w.layer == CGWindowLevelForKey(.floatingWindow) && pipTitles.contains(w.title)
@@ -378,10 +402,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         presentMirror = needsMirror || handingBack || parked != nil || canTakeOver
         // Prime the first frame while Edge is still on screen. A Space handoff
         // can then display an existing frame without waiting for capture setup.
-        if capture == nil && now>=retryAfter { beginCapture(pip,screen:screen) }
+        if now >= retryAfter && (capture == nil || capture?.cancelled == true) {
+            beginCapture(pip, screen: screen, reusing: capture)
+        }
         if presentMirror {
             if toolbar.isVisible { toolbar.orderOut(nil) }
-            if presentIfReady(), parked == nil, canTakeOver {
+            if presentIfReady(), capture?.receivedFrame == true, parked == nil, canTakeOver {
                 // Keep Edge visible until the compositor has actually presented its replacement.
                 parked = ParkedPiP(source: pip)
                 if parked == nil { parkAgainAfter = now + 1 }
@@ -398,6 +424,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             }
         }
         if capture?.view.window != nil { capture?.view.update(media) }
+    }
+    private func windowsOnScreen() -> [WindowInfo] {
+        let raw = CGWindowListCopyWindowInfo([.optionOnScreenOnly, .excludeDesktopElements], 0) as? [[String: Any]] ?? []
+        return raw.compactMap(WindowInfo.init)
+    }
+
+    private func isFullscreen(_ screen: NSScreen) -> Bool {
+        let bounds = screen.quartzBounds.insetBy(dx: 4, dy: 4)
+        return windowsOnScreen().contains {
+            $0.pid != getpid() && $0.layer == 0 && $0.frame.contains(bounds)
+        }
     }
     // Keep the original window's own drag and resize handles accessible. The
     // extra controls sit against its nearest free edge and appear on hover.
@@ -424,9 +461,37 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             toolbarControls.refreshHover()
         }
     }
+    private func checkCapture(_ capture: Capture, source: WindowInfo, screen: NSScreen, media: MediaState) {
+        let time = now
+        guard let recovery = capture.watchdog.recovery(mediaTime: media.time, paused: media.paused, now: time,
+                                                        lastOutput: capture.lastOutputAt,
+                                                        starting: capture.stream == nil || capture.starting) else { return }
+        switch recovery {
+        case .restoreNative:
+            logger.notice("Capture did not resume during playback. Restoring native PiP before retry.")
+            if capture.hasFrame {
+                // The native PiP can be on another Space. Keep the existing
+                // image there until Edge is visible here or capture resumes.
+                parked?.restore()
+                parked = nil
+                capture.stop()
+                retryAfter = time + 2
+                parkAgainAfter = time + 15
+            } else {
+                failed()
+                retryAfter = time + 15
+            }
+        case .reconnect:
+            logger.notice("Capture output stalled during playback. Reconnecting the stream.")
+            capture.stop()
+            capture.view.video.sampleBufferRenderer.flush()
+            beginCapture(source, screen: screen, reusing: capture)
+        }
+    }
     func beginCapture(_ pip:WindowInfo, screen:NSScreen, reusing previous:Capture?=nil) {
         guard !captureGuard.isBlockingCapture else { tick(); return }
         let capture=Capture(view:previous?.view ?? VideoView(frame:.zero), hasDisplayedFrame:previous?.hasFrame == true)
+        if let previous { capture.watchdog = previous.watchdog.replacement() }
         self.capture=capture
         if savedFrame == nil {
             let safe=screen.visibleFrame.insetBy(dx:12,dy:12)
@@ -445,6 +510,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         if panel.contentView !== capture.view { panel.contentView=capture.view }
         capture.view.didPlace = { [weak self] in self?.rememberUserFrame() }
+        capture.view.didDrag = { [weak self] in self?.rememberDrag() }
         capture.view.command = { [weak self] action, value in self?.link.send(action, value) }
         if let state=link.state {capture.view.update(state)} else {capture.view.showWindowControls()}
         capture.view.layoutSubtreeIfNeeded()
@@ -458,13 +524,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @discardableResult
     func presentIfReady() -> Bool {
         guard presentMirror, let capture, capture.hasFrame, let requested = savedFrame else { return false }
+        if capture.view.draggingWindow { return panel.isVisible }
         let screen = NSScreen.screens.max { lhs, rhs in
             let a = lhs.frame.intersection(requested), b = rhs.frame.intersection(requested)
             return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
         }
         guard let screen else { return false }
-        let target = fitted(requested, to: screen.visibleFrame)
-        savedFrame = target
+        let target: NSRect
+        if tiledTopRight {
+            target = PiPPlacement.topRightQuarter(of: isFullscreen(screen) ? screen.frame : screen.visibleFrame)
+        } else {
+            target = fitted(requested, to: screen.visibleFrame)
+            savedFrame = target
+        }
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if !panel.isVisible || panel.alphaValue == 0 {
             panel.setFrame(target, display: true)
@@ -472,6 +544,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.ignoresMouseEvents = false
             panel.orderFrontRegardless()
             capture.view.refreshHover()
+        } else if tiledTopRight, NSEvent.pressedMouseButtons & 1 == 0, panel.frame != target {
+            panel.setFrame(target, display: true)
         }
         if !isPresented(panel, on: screen) {
             let missingSince = offDisplaySince ?? now
@@ -514,7 +588,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return NSRect(x:min(max(frame.minX,bounds.minX),bounds.maxX-width),
                       y:min(max(frame.minY,bounds.minY),bounds.maxY-height),width:width,height:height)
     }
+    private func rememberDrag() {
+        guard let screen = panel.screen, isFullscreen(screen),
+              PiPPlacement.isTopRightTile(panel.frame, in: screen.visibleFrame) ||
+              PiPPlacement.isTopRightTile(panel.frame, in: screen.frame) else {
+            rememberUserFrame()
+            return
+        }
+        tiledTopRight = true
+        let target = PiPPlacement.topRightQuarter(of: screen.frame)
+        savedFrame = target
+        panel.setFrame(target, display: true)
+    }
+
     func rememberUserFrame() {
+        tiledTopRight = false
         guard let screen=panel.screen else { return }
         // Size is valid even if a concurrent Space animation offsets the origin.
         if screen.visibleFrame.insetBy(dx:-2,dy:-2).contains(panel.frame) {
@@ -544,10 +632,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         nativeVisibleSince=nil; offDisplaySince=nil
         stopCapture()
         source = nil; savedFrame = nil; presentMirror = false; retryAfter = 0
+        tiledTopRight = false
         message("Edge PIP 대기 중")
     }
+    func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
+        updater.relaunching ? .terminateCancel : .terminateNow
+    }
     func applicationWillTerminate(_ notification: Notification) {
-        settle?.cancel()
+        updater.stop()
         link.stop()
         timer?.invalidate()
         if let spaceObserver { NSWorkspace.shared.notificationCenter.removeObserver(spaceObserver) }

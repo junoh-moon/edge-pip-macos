@@ -6,19 +6,26 @@ Microsoft Edge에서 기본 화면 속 화면(PiP) 버튼을 누르면 다른 �
 
 - 일반 영상에서 Edge의 기본 PiP 버튼을 누르면 모든 데스크톱과 전체 화면 앱에 같은 보조 창이 나타납니다. Edge의 원래 창은 화면 밖에서 영상 프레임을 공급합니다. 보조 창 크기를 바꾸면 원래 창 크기도 따라갑니다.
 - 포인터를 올리면 크기 조절, 닫기, 원래 탭으로 돌아가기가 가능합니다. 함께 제공되는 Edge 확장을 사용하면 재생, 탐색, 음량 및 사이트가 지원하는 이전·다음 영상도 조절할 수 있습니다.
+- 전체 화면 앱 위에서 PiP를 화면 오른쪽 위 모서리로 끌면 메뉴 막대 여백 없이 화면의 오른쪽 위 4분의 1에 맞춰집니다.
 - 티빙 등 보호 영상이 재생되는 동안에는 보조 앱이 화면 캡처를 멈춥니다. 보호 영상의 기본 PiP 버튼은 Edge 원래 창을 표시합니다. 마지막 보호 영상의 재생을 끝내면 일반 영상의 PiP 표시가 재개됩니다. 영상이나 소리를 파일에 저장하지 않습니다.
 
 ## 다운로드와 릴리스
 
-[GitHub Releases](https://github.com/junoh-moon/edge-pip-macos/releases/latest)에서 같은 버전의 Mac용 DMG와 Edge 확장 ZIP을 받으십시오. DMG에 있는 설치 안내를 따르십시오. Mac 앱은 Apple Silicon과 Intel을 지원합니다. 공개 빌드는 임시 서명을 사용하며 Apple 공증을 받지 않았습니다.
+[GitHub Releases](https://github.com/junoh-moon/edge-pip-macos/releases/latest)에서 Mac용 DMG를 받으십시오. DMG 안에 Edge 확장도 포함되어 있습니다. DMG에 있는 설치 안내를 따르십시오. Mac 앱은 Apple Silicon과 Intel을 지원합니다. 공개 빌드는 임시 서명을 사용하며 Apple 공증을 받지 않았습니다.
 
-`main`에 앱, 확장, 리소스 또는 빌드 스크립트 변경이 올라오면 GitHub Actions가 두 파일과 SHA-256 체크섬을 한 릴리스로 발행합니다. 버전은 앱 버전의 앞 두 숫자와 해당 커밋까지 `main`의 첫 번째 부모를 따라 센 커밋 수로 정합니다. 태그와 두 패키지 내부 버전이 일치합니다. 같은 커밋의 재실행은 기존 릴리스를 유지합니다.
+`main`에 앱, 확장, 리소스 또는 빌드 스크립트 변경이 올라오면 GitHub Actions가 DMG, 자동 업데이트용 앱 ZIP, 별도 확장 ZIP과 SHA-256 체크섬을 한 릴리스로 발행합니다. 버전은 앱 버전의 앞 두 숫자와 해당 커밋까지 `main`의 첫 번째 부모를 따라 센 커밋 수로 정합니다. 태그와 패키지 내부 버전이 일치합니다. 같은 커밋의 재실행은 기존 릴리스를 유지합니다.
 
 ```sh
 python3 scripts/release-version.py
 python3 scripts/package-release.py
 ./scripts/publish-release.sh
 ```
+
+### 자동 업데이트
+
+릴리스 DMG에서 설치한 앱은 실행 시와 이후 6시간마다 GitHub의 최신 안정 릴리스를 확인합니다. 새 버전의 앱 ZIP을 다운로드하고 GitHub가 제공하는 SHA-256, 앱 식별자, 버전, 코드 서명을 검증합니다. PiP가 종료되면 기존 앱과 교체한 뒤 재실행합니다. 메뉴 막대에서 자동 업데이트를 끄거나 직접 확인할 수 있습니다. 앱을 쓸 수 있는 폴더에 설치해야 합니다.
+
+확장도 함께 갱신하려면 ‘압축 풀린 확장 로드’ 창에서 ⌘⇧G를 누르고 `/Applications/Edge PiP.app/Contents/Resources/EdgePiPControls`를 선택합니다. 이전에 별도 ZIP으로 설치했다면 기존 확장을 제거한 뒤 이 폴더를 한 번 등록합니다. 이후 확장 변경은 Edge 재시작 또는 확장 새로고침 시 적용됩니다. 임시 서명으로 인해 macOS가 업데이트 뒤 권한을 다시 요청할 수 있습니다.
 
 ## 빌드와 설치
 
