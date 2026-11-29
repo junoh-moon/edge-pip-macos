@@ -41,7 +41,7 @@ final class ParkedPiP {
 
     static func hold(pid: pid_t, id: CGWindowID) -> Int32 {
         guard AXIsProcessTrusted(),
-              NSRunningApplication(processIdentifier: pid)?.bundleIdentifier == "com.microsoft.edgemac" else { return 1 }
+              SupportedBrowser.contains(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) else { return 1 }
         func source() -> WindowInfo? {
             let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String:Any]] ?? []
             return rows.compactMap(WindowInfo.init).first {

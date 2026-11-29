@@ -49,6 +49,10 @@ final class MediaLink {
         var tmp = [CChar](repeating: 0, count: 1024)
         guard confstr(_CS_DARWIN_USER_TEMP_DIR, &tmp, tmp.count) > 0 else { return false }
         let path = String(cString: tmp) + "edgepip-control.sock"
+        return start(socketAt: path)
+    }
+
+    func start(socketAt path: String) -> Bool {
         var address = sockaddr_un()
         address.sun_family = sa_family_t(AF_UNIX)
         let bytes = Array(path.utf8CString)
@@ -86,8 +90,9 @@ final class MediaLink {
         let client = accept(fd,nil,nil)
         guard client >= 0 else { return }
         var owner: uid_t = 0, group: gid_t = 0
-        guard getpeereid(client,&owner,&group) == 0, owner == getuid() else { close(client); return }
-        disconnect()
+        // Another browser's PiP can stay open independently. Let its relay
+        // retry after the active connection closes instead of displacing it.
+        guard reader == nil, getpeereid(client,&owner,&group) == 0, owner == getuid() else { close(client); return }
         _ = fcntl(client,F_SETFL,O_NONBLOCK)
         var yes: Int32 = 1
         setsockopt(client,SOL_SOCKET,SO_NOSIGPIPE,&yes,socklen_t(MemoryLayout.size(ofValue:yes)))
@@ -111,7 +116,9 @@ final class MediaLink {
             pending = Data(pending.dropFirst(size + 4))
             guard let msg = try? JSONSerialization.jsonObject(with:data) as? [String: Any] else { disconnect(); return }
             if msg["type"] as? String == "browser" {
-                browserPID = (msg["pids"] as? [Int32])?.first { NSRunningApplication(processIdentifier:$0)?.bundleIdentifier == "com.microsoft.edgemac" }
+                browserPID = (msg["pids"] as? [Int32])?.first {
+                    SupportedBrowser.contains(NSRunningApplication(processIdentifier: $0)?.bundleIdentifier)
+                }
             } else if msg["type"] as? String == "state", let new = MediaState(msg) {
                 state = new; onState?(new)
             }

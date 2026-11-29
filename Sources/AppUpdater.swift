@@ -10,11 +10,13 @@ final class AppUpdater: NSObject {
     var relaunching: Bool { launchPending != nil }
     private var suspendLink: (Bool) -> Void = { _ in }
     private var manual = false
+    private var showCheckResult = false
     private var idle: () -> Bool = { false }
     private let preference = "automaticReleaseUpdates"
+    var isAvailable: Bool { Bundle.main.object(forInfoDictionaryKey: "EdgePiPReleaseBuild") as? Bool == true }
 
     func start(menu: NSMenu, idle: @escaping () -> Bool, suspendLink: @escaping (Bool) -> Void) {
-        guard Bundle.main.object(forInfoDictionaryKey: "EdgePiPReleaseBuild") as? Bool == true else { return }
+        guard isAvailable else { return }
         self.idle = idle
         self.suspendLink = suspendLink
         UserDefaults.standard.register(defaults: [preference: true])
@@ -54,8 +56,19 @@ final class AppUpdater: NSObject {
         beginCheck()
     }
 
+    func checkFromAbout() {
+        guard !relaunching else { return }
+        showCheckResult = true
+        checkNow()
+    }
+
     private func beginCheck() {
-        if staged != nil { installIfIdle(); return }
+        if staged != nil {
+            installIfIdle()
+            if staged != nil { reportCheck("PiP가 종료되면 업데이트합니다.") }
+            if relaunching { showCheckResult = false }
+            return
+        }
         guard !checking, !relaunching else { return }
         checking = true
         check.title = "업데이트 확인 중…"
@@ -67,7 +80,10 @@ final class AppUpdater: NSObject {
                 if automatic.state == .off && !manual { result?.discard() }
                 else { staged = result }
                 check.title = staged == nil ? "최신 버전 · 다시 확인…" : "PiP 종료 후 업데이트 예정"
+                if staged == nil { reportCheck("현재 최신 버전을 사용 중입니다.") }
                 installIfIdle()
+                if staged != nil { reportCheck("PiP가 종료되면 업데이트합니다.") }
+                if relaunching { showCheckResult = false }
             } catch { showError(error) }
             checking = false
             if staged == nil { manual = false }
@@ -126,6 +142,19 @@ final class AppUpdater: NSObject {
     private func showError(_ error: Error) {
         check.title = "업데이트 실패 · 다시 확인…"
         check.toolTip = error.localizedDescription
+        reportCheck(error.localizedDescription)
+    }
+
+    private func reportCheck(_ text: String) {
+        guard showCheckResult else { return }
+        showCheckResult = false
+        DispatchQueue.main.async {
+            let alert = NSAlert()
+            alert.messageText = "Edge PiP 업데이트"
+            alert.informativeText = text
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
     }
 
     func stop() {

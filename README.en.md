@@ -2,28 +2,23 @@
 
 [한국어](README.md)
 
-Use Microsoft Edge’s built-in Picture-in-Picture (PiP) button to keep watching when you swipe to another desktop or full-screen app. The Mac app displays the video Edge is already playing, so playback continues from the same point without reloading.
+Use built-in Picture-in-Picture (PiP) in Microsoft Edge, Google Chrome, Chromium, or Brave to keep watching across desktops and full-screen apps. The Mac app displays the video the browser is already playing.
 
 ## How it works
 
-- For ordinary videos, the Mac app shows one floating PiP window across Spaces. Edge’s original PiP window supplies the video frames from offscreen and resizes with the floating window.
-- Hover over the video to resize it, close PiP, or return to the original tab. The Edge extension connects the controls to the video. You can play or pause, seek, adjust the volume, and skip to the previous or next video when the site supports it.
+- For ordinary videos, the Mac app shows one floating PiP window across Spaces. The browser’s PiP window supplies the video frames from offscreen and resizes with the floating window.
+- Hover over the video to resize it, close PiP, or return to the original tab. The browser extension connects the controls to the video. You can play or pause, seek, adjust the volume, and skip to the previous or next video when the site supports it.
 - Over a full-screen app, drag PiP to the top-right corner to tile it flush with the display edges in the top-right quarter.
-- For protected playback on services such as TVING, the Mac app pauses screen capture and Edge shows its native PiP window. The app resumes capture for ordinary videos once protected playback ends. Video and audio are never saved to disk.
+- For protected playback on services such as TVING, the Mac app pauses capture and leaves the browser’s native PiP visible. The app resumes capture for ordinary videos once protected playback ends. Video and audio are never saved to disk.
 
 ## Download and install
 
-Download the DMG from the latest [GitHub release](https://github.com/junoh-moon/edge-pip-macos/releases/latest). The **DMG contains the Mac app** for Apple silicon and Intel Macs. The DMG includes the Edge extension. A separate Controls ZIP is also available. You’ll need macOS 15 or later, Microsoft Edge, and Python 3. Public builds use an ad hoc signature and are not notarized by Apple.
+The DMG supports Apple silicon and Intel Macs running macOS 15 or later. [Download from GitHub Releases](https://github.com/junoh-moon/edge-pip-macos/releases/latest)
 
-1. Open the DMG and copy `Edge PiP.app` to Applications. Keep the DMG open for step 3.
-2. In Edge, open `edge://extensions`, enable **Developer mode**, and select **Load unpacked**. Press ⌘⇧G and select `/Applications/Edge PiP.app/Contents/Resources/EdgePiPControls`.
-3. Run this command in Terminal to connect the extension to the Mac app.
+1. Open **Edge PiP** in the DMG and click **Install**. Quit an existing copy of Edge PiP from the menu bar before upgrading with the DMG.
+2. Grant the requested macOS permissions, choose your browser, and follow the in-app instructions to add the extension once. You can reopen the guide from the menu bar.
 
-   ```sh
-   python3 "/Volumes/Edge PiP/Setup/register-host.py" "/Applications/Edge PiP.app/Contents/MacOS/EdgePiPRelay"
-   ```
-
-4. Open **Edge PiP** from Applications and grant the requested Screen Recording and Accessibility permissions. Screen Recording lets the app display Edge’s PiP video. Accessibility lets it move Edge’s original PiP window offscreen and restore it. From then on, use Edge’s usual PiP button.
+Public builds use an ad hoc signature. If macOS blocks the first launch, see Apple’s instructions for approving an app. [Open an app on Mac](https://support.apple.com/en-us/102445)
 
 ## Build from source
 
@@ -33,13 +28,7 @@ Install the Xcode Command Line Tools, then run the following from the repository
 ./scripts/build.sh
 ```
 
-Move `build/Edge PiP.app` to Applications and register the connection with the script in this checkout. Adjust the app path if you installed it elsewhere.
-
-```sh
-python3 scripts/register-host.py "/Applications/Edge PiP.app/Contents/MacOS/EdgePiPRelay"
-```
-
-In `edge://extensions`, turn on **Developer mode** and use **Load unpacked** to select this repository’s `extension` folder. Launch the Mac app and grant the permissions described above.
+Move `build/Edge PiP.app` to Applications, open it, and grant the requested permissions. Open the browser extension setup from the menu bar and follow the guide.
 
 Local builds use ad hoc signing by default. To preserve permissions across your own builds, set `EDGE_PIP_SIGNING_SHA1` to the SHA-1 fingerprint of the same code-signing certificate in your keychain each time you build.
 
@@ -55,9 +44,11 @@ python3 scripts/package-release.py
 
 ### Automatic updates
 
-The release app checks GitHub at startup and every six hours. It verifies the update ZIP against the SHA-256 digest from GitHub, checks the app identifier, version and code signature, then replaces and relaunches the app once PiP is idle. The menu bar provides an automatic update toggle and a manual check. Install the app in a writable folder.
+The release app checks GitHub at startup and every six hours. It verifies the update ZIP against the SHA-256 digest from GitHub, checks the app identifier, version and code signature, then replaces and relaunches the app once PiP is idle. Open **About Edge PiP** from the menu bar to see the version and build or check for updates.
 
-To update the extension files along with the app, use **Load unpacked** in Edge, press ⌘⇧G and select `/Applications/Edge PiP.app/Contents/Resources/EdgePiPControls`. If migrating from the standalone ZIP, remove the previously loaded extension and load this folder once. Restart Edge or reload the extension to activate new code. macOS may request permissions again after an ad-hoc signed update.
+The bundled extension files are updated with the app. Restart your browser or reload the extension to activate new code. An extension already loaded from the standalone ZIP still connects to the app. To switch to the bundled version, remove the old extension and follow the menu bar’s browser setup guide.
+
+Submit the release’s Controls ZIP to the Chrome Web Store. After the listing is public, set the `EDGE_PIP_CHROME_STORE_ID` Actions variable to the extension ID. Subsequent app releases open that listing in the selected browser. Disable the unpacked extension before enabling the store version. [Chrome Web Store publishing guide](https://developer.chrome.com/docs/webstore/publish)
 
 ## Test resolution and window recovery
 

@@ -79,50 +79,51 @@ enum ReleaseUpdate {
         guard process.terminationStatus == 0 else { throw Failure.verification }
     }
 
+    static func withBundleLock<T>(at installed: URL, _ action: () throws -> T) throws -> T {
+        let fd = open(installed.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY)
+        guard fd >= 0 else { throw Failure.location }
+        defer { close(fd) }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw Failure.location }
+        return try action()
+    }
+
+    static func rename(_ source: URL, to target: URL, flags: UInt32) throws {
+        guard renamex_np(source.path, target.path, flags) == 0 else {
+            throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
+        }
+    }
+
+    static func inode(of url: URL) throws -> UInt64 {
+        let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
+        guard let value = attrs[.systemFileNumber] as? NSNumber else { throw Failure.verification }
+        return value.uint64Value
+    }
+
     struct Staged {
         let directory: URL
         let installedVersion: String
         var app: URL { directory.appendingPathComponent("Edge PiP.app") }
         func discard() { try? FileManager.default.removeItem(at: directory) }
-        private func withLock<T>(at installed: URL, _ action: () throws -> T) throws -> T {
-            let fd = open(installed.deletingLastPathComponent().path, O_RDONLY | O_DIRECTORY)
-            guard fd >= 0 else { throw Failure.location }
-            defer { close(fd) }
-            guard flock(fd, LOCK_EX | LOCK_NB) == 0 else { throw Failure.location }
-            return try action()
-        }
-
-        private func exchange(_ installed: URL) throws {
-            guard renamex_np(app.path, installed.path, UInt32(RENAME_SWAP)) == 0 else {
-                throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO)
-            }
-        }
-
-        private func inode(_ url: URL) throws -> UInt64 {
-            let attrs = try FileManager.default.attributesOfItem(atPath: url.path)
-            guard let value = attrs[.systemFileNumber] as? NSNumber else { throw Failure.verification }
-            return value.uint64Value
-        }
-
         // Both directories are on the same volume. Match both inodes before
         // undoing a swap, so another installer can safely win the race.
         struct Exchange { let old, new: UInt64 }
 
         @discardableResult func swap(with installed: URL) throws -> Exchange {
-            try withLock(at: installed) {
+            try ReleaseUpdate.withBundleLock(at: installed) {
                 guard try ReleaseUpdate.version(of: installed) == installedVersion else { throw Failure.verification }
-                let receipt = try Exchange(old: inode(installed), new: inode(app))
-                try exchange(installed)
+                let receipt = try Exchange(old: ReleaseUpdate.inode(of: installed), new: ReleaseUpdate.inode(of: app))
+                try ReleaseUpdate.rename(app, to: installed, flags: UInt32(RENAME_SWAP))
                 return receipt
             }
         }
 
         func restore(_ receipt: Exchange, at installed: URL) throws {
-            try withLock(at: installed) {
-                guard try inode(installed) == receipt.new, try inode(app) == receipt.old else {
+            try ReleaseUpdate.withBundleLock(at: installed) {
+                guard try ReleaseUpdate.inode(of: installed) == receipt.new,
+                      try ReleaseUpdate.inode(of: app) == receipt.old else {
                     throw Failure.verification
                 }
-                try exchange(installed)
+                try ReleaseUpdate.rename(app, to: installed, flags: UInt32(RENAME_SWAP))
             }
         }
 

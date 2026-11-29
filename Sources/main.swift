@@ -3,7 +3,6 @@ import AVFoundation
 import ScreenCaptureKit
 import OSLog
 
-private let edgeIdentifier = "com.microsoft.edgemac"
 let pipTitles: Set<String> = {
     let url = Bundle.main.url(forResource: "PiPTitles", withExtension: "txt")
     let strings = url.flatMap { try? String(contentsOf: $0, encoding: .utf8) } ?? ""
@@ -67,7 +66,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     @MainActor func start(source: WindowInfo, protection: CaptureGuard) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
         guard !cancelled, !protection.isBlockingCapture, let window = content.windows.first(where: {
-            $0.windowID == source.id && $0.owningApplication?.bundleIdentifier == edgeIdentifier
+            $0.windowID == source.id && SupportedBrowser.contains($0.owningApplication?.bundleIdentifier)
                 && $0.owningApplication?.processID == source.pid && pipTitles.contains($0.title ?? "")
         }) else { throw CancellationError() }
         try await start(filter: SCContentFilter(desktopIndependentWindow: window))
@@ -191,6 +190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     private let updater = AppUpdater()
     let link = MediaLink()
     var listening = false
+    private var setupError: Error?
     var savedFrame: NSRect?
     private var tiledTopRight = false
     var lastRepaired: TimeInterval = 0
@@ -227,6 +227,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        let releaseBuild = Bundle.main.object(forInfoDictionaryKey: "EdgePiPReleaseBuild") as? Bool == true
+        if releaseBuild && AppInstaller.needsInstallation(Bundle.main.bundleURL) {
+            if CommandLine.arguments.contains("--browser-setup") {
+                AppInstaller.showTranslocationError()
+            } else {
+                AppInstaller.show(from: Bundle.main.bundleURL)
+            }
+            return
+        }
         panel = makeVideoPanel(frame: .zero)
         toolbar = NSPanel(contentRect:.zero,styleMask:[.borderless,.nonactivatingPanel],backing:.buffered,defer:false)
         toolbar.title = "Edge PiP Controls"
@@ -259,6 +268,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let menu = NSMenu()
         menu.addItem(state)
         menu.addItem(.separator())
+        menu.addItem(withTitle: "Edge PiP 정보…", action: #selector(showAbout), keyEquivalent: "").target = self
         updater.start(menu: menu, idle: { [weak self] in
             guard let self else { return false }
             return self.listening && !self.link.hasPlayerConnection && !self.captureGuard.isBlockingCapture
@@ -274,8 +284,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         })
         menu.addItem(withTitle: "손쉬운 사용 권한 설정…", action: #selector(accessibilitySettings), keyEquivalent: "").target = self
         menu.addItem(withTitle: "화면 기록 권한 설정…", action: #selector(settings), keyEquivalent: "").target = self
+        menu.addItem(withTitle: "브라우저 확장 설정…", action: #selector(showBrowserSetup), keyEquivalent: "").target = self
         menu.addItem(withTitle: "Edge PiP 종료", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q")
         menuItem.menu = menu
+        var showSetupOnLaunch = false
+        if releaseBuild && listening {
+            let browsers = BrowserSetup.installed
+            showSetupOnLaunch = browsers.isEmpty || CommandLine.arguments.contains("--browser-setup")
+            var hasRegistration = false
+            for target in browsers {
+                do {
+                    let fresh = try BrowserSetup.register(target.browser)
+                    showSetupOnLaunch = showSetupOnLaunch || fresh
+                    hasRegistration = true
+                } catch {
+                    setupError = error
+                }
+            }
+            if hasRegistration { setupError = nil }
+        }
         if !AXIsProcessTrusted(), !UserDefaults.standard.bool(forKey: "askedToMovePiP") {
             UserDefaults.standard.set(true, forKey: "askedToMovePiP")
             _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -299,6 +326,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         self.timer = timer
         RunLoop.main.add(timer, forMode: .common)
         tick()
+        if showSetupOnLaunch {
+            DispatchQueue.main.async { [weak self] in self?.showBrowserSetup() }
+        }
+    }
+    @objc private func showBrowserSetup() {
+        do {
+            guard listening else { throw AppInstaller.Failure.appRunning }
+            try BrowserSetup.show()
+            setupError = nil
+        } catch {
+            let alert = NSAlert(error: error)
+            alert.messageText = "브라우저 연결을 설정할 수 없습니다"
+            alert.informativeText = error.localizedDescription
+            NSApp.activate(ignoringOtherApps: true)
+            alert.runModal()
+        }
+    }
+    @objc private func showAbout() {
+        let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
+        let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
+        let alert = NSAlert()
+        alert.messageText = "Edge PiP"
+        alert.informativeText = "버전 \(version) (빌드 \(build))"
+        alert.icon = NSApp.applicationIconImage
+        alert.addButton(withTitle: "닫기")
+        if updater.isAvailable { alert.addButton(withTitle: "업데이트 확인") }
+        NSApp.activate(ignoringOtherApps: true)
+        if alert.runModal() == .alertSecondButtonReturn { updater.checkFromAbout() }
     }
     @objc func accessibilitySettings() {
         _ = AXIsProcessTrustedWithOptions(["AXTrustedCheckOptionPrompt": true] as CFDictionary)
@@ -316,6 +371,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func tick() {
         guard !updater.relaunching else { return }
+        guard listening else { message("Edge PiP 연결을 시작할 수 없습니다"); return }
         if captureGuard.isBlockingCapture || link.state?.useNativePiP == true {
             resumeAfter = now + 0.55
             toolbar.orderOut(nil)
@@ -331,8 +387,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             allowed = CGPreflightScreenCaptureAccess()
             if !allowed { message("화면 기록 권한이 필요합니다"); return }
         }
-        // The extension identifies the active video. Until it does, leave Edge's own window alone.
-        guard let media = link.state, let browserPID = link.browserPID else { reset(); return }
+        // The extension identifies the active video before the app touches its PiP window.
+        guard let media = link.state, let browserPID = link.browserPID else {
+            reset()
+            if setupError != nil { message("브라우저 연결 설정 실패 · 확장 설정에서 다시 시도하십시오") }
+            return
+        }
         defer {
             if presentMirror, let capture, !capture.cancelled, let pip = source, let screen = pip.display {
                 checkCapture(capture, source: pip, screen: screen, media: media)
@@ -353,7 +413,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                         held.restore()
                         parked = nil
                         parkAgainAfter = now + 1.2
-                        message("Edge 원래 PiP로 복귀 중")
+                        message("브라우저 PiP로 복귀 중")
                     }
                     return
                 }
@@ -377,7 +437,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let all = CGWindowListCopyWindowInfo([.optionAll,.excludeDesktopElements],0) as? [[String:Any]] ?? []
             let hidden = all.compactMap(WindowInfo.init).filter(matches)
             guard let candidate = native ?? (hidden.count == 1 ? hidden.first : nil) else {
-                message("Edge 영상 창을 찾는 중"); return
+                message("브라우저 영상 창을 찾는 중"); return
             }
             source = candidate
         }
@@ -417,7 +477,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             if panel.isVisible {panel.orderOut(nil)}
             panel.alphaValue = 0
             panel.ignoresMouseEvents = true
-            message("Edge에서 PIP 재생 중")
+            message("브라우저에서 PiP 재생 중")
             if let native {
                 if parked == nil { source = native }
                 updateToolbar(for:native,on:screen,media:media)

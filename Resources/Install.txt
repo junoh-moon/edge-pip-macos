@@ -1,18 +1,13 @@
 Edge PiP 설치 (macOS 15 이상)
 
-1. Edge PiP.app을 Applications에 복사하십시오.
-2. Edge에서 edge://extensions 를 열고 개발자 모드를 켜십시오. ‘압축 풀린 확장 로드’ 창에서
-   ⌘⇧G를 누르고 /Applications/Edge PiP.app/Contents/Resources/EdgePiPControls 를 입력한 뒤 선택하십시오.
-   이전에 확장 ZIP을 풀어 설치했다면 해당 확장을 제거하고 이 폴더를 한 번 등록하십시오.
-3. 디스크 이미지를 연 상태에서 터미널로 아래 명령을 실행하십시오. Python 3가 필요합니다.
-   python3 "/Volumes/Edge PiP/Setup/register-host.py" "/Applications/Edge PiP.app/Contents/MacOS/EdgePiPRelay"
-4. 응용 프로그램 폴더에서 Edge PiP를 실행하고 화면 기록과 손쉬운 사용 권한을 허용하십시오.
-   Edge 기본 PiP 버튼을 누르면 일반 영상은 보조 창에, 보호 영상은 Edge 원래 창에 표시됩니다.
+1. 이 디스크 이미지에서 Edge PiP를 열고 ‘설치’를 누르십시오.
+   기존 Edge PiP가 실행 중이면 메뉴 막대에서 종료한 뒤 설치하십시오.
+2. macOS가 요청하는 화면 기록과 손쉬운 사용 권한을 허용하고, 앱에서 Edge, Chrome, Chromium 또는 Brave를 선택하십시오.
+   확장 안내를 다시 열려면 메뉴 막대에서 ‘브라우저 확장 설정…’을 선택하십시오.
+3. 브라우저의 기본 PiP 버튼으로 사용하십시오.
 
-공개 빌드는 임시 서명을 사용하며 Apple 공증을 받지 않았습니다.
-기존에 개인 인증서로 서명해 사용하던 앱을 공개 빌드로 교체하면 macOS에서 권한을 다시 요청할 수 있습니다.
-
-앱은 실행 시와 이후 6시간마다 GitHub 안정 릴리스를 확인합니다. 새 버전을 검증한 뒤 PiP가 종료되면
-같은 위치에 설치하고 재실행합니다. 메뉴 막대에서 자동 업데이트를 끄거나 수동으로 확인할 수 있습니다.
-앱 안의 확장 파일도 갱신됩니다. Edge를 다시 시작하거나 edge://extensions 에서 새로고침하면 적용됩니다.
-다른 폴더의 확장 ZIP을 사용하면 확장은 수동 갱신 대상입니다. 임시 서명 빌드는 업데이트 후 권한을 다시 요청할 수 있습니다.
+앱은 새 GitHub 릴리스를 확인하고 PiP가 종료되면 자동으로 업데이트합니다.
+앱에 포함된 확장 변경은 브라우저를 재시작하거나 확장 페이지에서 새로고침하면 적용됩니다.
+버전과 업데이트는 메뉴 막대의 ‘Edge PiP 정보…’에서 확인하십시오.
+macOS가 임시 서명 앱의 첫 실행을 차단하면 Apple의 안내를 확인하십시오.
+https://support.apple.com/ko-kr/102445

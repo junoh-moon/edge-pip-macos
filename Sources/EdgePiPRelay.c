@@ -9,6 +9,7 @@
 #include <string.h>
 #include <unistd.h>
 #include <errno.h>
+#include "ExtensionOrigin.h"
 
 static int write_all(int fd, const void *data, size_t len) {
     const char *p=data;
@@ -21,7 +22,7 @@ static int write_all(int fd, const void *data, size_t len) {
     return 1;
 }
 int main(int argc, char **argv) {
-    if(argc<2 || strcmp(argv[1], "chrome-extension://icmpiipbipgffidajlhnhpcacphagnko/")) return 1;
+    if(argc<2 || !is_edge_pip_origin(argv[1])) return 1;
     signal(SIGPIPE,SIG_IGN);
     char path[1024]; if(!confstr(_CS_DARWIN_USER_TEMP_DIR,path,sizeof(path))) return 2;
     struct sockaddr_un addr={.sun_family=AF_UNIX};

@@ -7,14 +7,22 @@ bin="$app/Contents/MacOS"
 mkdir -p "$bin" "$app/Contents/Resources"
 cp Resources/Info.plist "$app/Contents/"
 cp Resources/{AppIcon.icns,MenuBarTemplate.pdf,PiPTitles.txt} "$app/Contents/Resources/"
+cp scripts/extension-id "$app/Contents/Resources/"
+controls="$app/Contents/Resources/EdgePiPControls"
+mkdir -p "$controls"
+cp -R extension/. "$controls/"
+bundled_id="$(cat scripts/extension-id)"
+origin_flags=("-DEDGE_PIP_BUNDLED_ID=\"$bundled_id\"")
 
 if [[ -n "${EDGE_PIP_RELEASE_VERSION:-}" ]]; then
     plutil -replace EdgePiPReleaseBuild -bool true "$app/Contents/Info.plist"
     plutil -replace CFBundleShortVersionString -string "$EDGE_PIP_RELEASE_VERSION" "$app/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "${EDGE_PIP_BUILD_NUMBER:?}" "$app/Contents/Info.plist"
-    controls="$app/Contents/Resources/EdgePiPControls"
-    mkdir -p "$controls"
-    cp -R extension/. "$controls/"
+    if [[ -n "${EDGE_PIP_CHROME_STORE_ID:-}" ]]; then
+        [[ "$EDGE_PIP_CHROME_STORE_ID" =~ ^[a-p]{32}$ ]] || { echo 'Invalid Chrome Web Store extension ID.' >&2; exit 1; }
+        plutil -replace EdgePiPChromeStoreID -string "$EDGE_PIP_CHROME_STORE_ID" "$app/Contents/Info.plist"
+        origin_flags+=("-DEDGE_PIP_CHROME_STORE_ID=\"$EDGE_PIP_CHROME_STORE_ID\"")
+    fi
     python3 - "$controls/manifest.json" "$EDGE_PIP_RELEASE_VERSION" <<'PYTHON'
 import json, pathlib, sys
 path = pathlib.Path(sys.argv[1])
@@ -31,7 +39,7 @@ for arch in "${archs[@]}"; do
     mkdir -p "$slice"
     xcrun swiftc -target "$target" -Osize Sources/*.swift -o "$slice/EdgePiP"
     for helper in EdgePiPRelay EdgePiPGuard; do
-        xcrun clang -target "$target" -Os "Sources/$helper.c" -o "$slice/$helper"
+        xcrun clang -target "$target" -Os "${origin_flags[@]}" "Sources/$helper.c" -o "$slice/$helper"
     done
 done
 for name in EdgePiP EdgePiPRelay EdgePiPGuard; do

@@ -42,10 +42,6 @@ with tempfile.TemporaryDirectory(prefix="edge-pip-release-") as scratch:
     for binary in (bundle / "Contents/MacOS").iterdir():
         run("xcrun", "lipo", binary, "-verify_arch", "arm64", "x86_64")
     (volume / "Applications").symlink_to("/Applications")
-    setup = volume / "Setup"
-    setup.mkdir()
-    for name in ("register-host.py", "extension-id"):
-        shutil.copyfile(src / "scripts" / name, setup / name)
     shutil.copyfile(src / "Resources/Install.txt", volume / "Install.txt")
     dmg = out / f"Edge-PiP-{version}-macOS.dmg"
     run("hdiutil", "create", "-quiet", "-ov", "-fs", "HFS+", "-format", "UDZO",

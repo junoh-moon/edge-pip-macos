@@ -199,7 +199,7 @@ final class VideoView: NSView {
         playbackControls.forEach { $0.isHidden=true }
         subtitle.isHidden=true
         symbol(closeButton,"xmark","보조 영상 창 닫기")
-        symbol(backToTab,"pip.exit","Edge로 돌아가기")
+        symbol(backToTab,"pip.exit","브라우저로 돌아가기")
     }
     func update(_ state:MediaState) {
         if media == nil {

@@ -27,7 +27,7 @@ jobs:
         with:
           fetch-depth: 0
           persist-credentials: false
-      - name: Test capture recovery, window placement and release updates
+      - name: Test capture recovery, window placement, installation and release updates
         run: |
           xcrun swiftc Sources/CaptureWatchdog.swift Tests/StalledPlayback.swift -o "$RUNNER_TEMP/stall-test"
           "$RUNNER_TEMP/stall-test"
@@ -35,7 +35,13 @@ jobs:
           "$RUNNER_TEMP/placement-test"
           xcrun swiftc Sources/ReleaseUpdate.swift Tests/ReleaseUpdates.swift -o "$RUNNER_TEMP/update-test"
           "$RUNNER_TEMP/update-test"
+          xcrun swiftc Sources/{AppInstaller,NativeHostSetup,ReleaseUpdate,SupportedBrowser}.swift Tests/Installation.swift -o "$RUNNER_TEMP/install-test"
+          "$RUNNER_TEMP/install-test"
+          xcrun swiftc Sources/{MediaLink,SupportedBrowser}.swift Tests/MediaConnections.swift -o "$RUNNER_TEMP/link-test"
+          "$RUNNER_TEMP/link-test"
       - name: Build and verify packages
+        env:
+          EDGE_PIP_CHROME_STORE_ID: ${{ vars.EDGE_PIP_CHROME_STORE_ID }}
         run: python3 scripts/package-release.py
       - name: Publish installer, extension and app update
         env:
