@@ -21,14 +21,34 @@ enum PiPPlacement {
                width: frame.width, height: frame.height)
     }
 
-    static func isTopRightTile(_ frame: CGRect, in bounds: CGRect) -> Bool {
-        // macOS can leave spacing around the tile, depending on Desktop & Dock settings.
-        let tile = topRightQuarter(of: bounds)
+    static func isTopRightTile(_ frame: CGRect, in bounds: CGRect, aspect: CGSize = .zero) -> Bool {
+        let quarter = topRightQuarter(of: bounds)
         let margin: CGFloat = 16
-        return abs(frame.minX - tile.minX) <= margin
-            && abs(frame.maxX - tile.maxX) <= margin
-            && abs(frame.minY - tile.minY) <= margin
-            && abs(frame.maxY - tile.maxY) <= margin
+        guard abs(frame.maxX - quarter.maxX) <= margin, abs(frame.maxY - quarter.maxY) <= margin else { return false }
+        func matchesSize(_ width: CGFloat, _ height: CGFloat) -> Bool {
+            abs(frame.width - width) <= margin && abs(frame.height - height) <= margin
+        }
+        if matchesSize(quarter.width, quarter.height) { return true }
+        // AppKit can preserve the video's aspect ratio when it tiles our window.
+        guard aspect.width > 0, aspect.height > 0 else { return false }
+        let ratio = aspect.width / aspect.height
+        let width = min(quarter.width, quarter.height * ratio)
+        return matchesSize(width, width / ratio)
+    }
+
+    static func coversFullscreenDisplay(_ display: CGRect, windows: [CGRect]) -> Bool {
+        let tolerance: CGFloat = 12
+        let body = CGRect(x: display.minX + tolerance, y: display.minY + 48,
+                          width: display.width - 2 * tolerance, height: display.height - 48 - tolerance)
+        // Some fullscreen apps use a separate, overlapping window for the
+        // header. Both parts must cover the display width and reach each other.
+        return windows.contains { content in
+            guard content.contains(body) else { return false }
+            return windows.contains { header in
+                header.minX <= body.minX && header.maxX >= body.maxX
+                    && header.minY <= display.minY + 4 && header.maxY >= content.minY
+            }
+        }
     }
 
     static func topRightQuarter(of bounds: CGRect) -> CGRect {

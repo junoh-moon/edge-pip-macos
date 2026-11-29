@@ -194,6 +194,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var savedFrame: NSRect?
     private enum Placement { case automatic, manual, topRightTile }
     private var placement = Placement.automatic
+    private var appliedTileFrame: NSRect?
+    private var pendingTileMove: (frame: NSRect, since: TimeInterval)?
     var lastRepaired: TimeInterval = 0
     var offDisplaySince: TimeInterval?
     var nativeVisibleSince: TimeInterval?
@@ -316,6 +318,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 object: nil, queue: .main) { [weak self] _ in
             guard let self else { return }
             if self.offDisplaySince != nil { self.offDisplaySince = self.now }
+            self.appliedTileFrame = nil
+            self.pendingTileMove = nil
             self.capture?.watchdog.spaceChanged(at: self.now)
             self.tick()
         }
@@ -493,9 +497,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
 
     private func isFullscreen(_ screen: NSScreen) -> Bool {
-        let bounds = screen.quartzBounds.insetBy(dx: 4, dy: 4)
-        return windowsOnScreen().contains {
-            $0.pid != getpid() && $0.layer == 0 && $0.frame.contains(bounds)
+        let windows = windowsOnScreen().filter { $0.pid != getpid() && $0.layer == 0 }
+        return Dictionary(grouping: windows, by: \.pid).values.contains { app in
+            PiPPlacement.coversFullscreenDisplay(screen.quartzBounds, windows: app.map(\.frame))
         }
     }
     // Keep the original window's own drag and resize handles accessible. The
@@ -585,8 +589,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     @discardableResult
     func presentIfReady() -> Bool {
-        guard presentMirror, let capture, capture.hasFrame, let requested = savedFrame else { return false }
+        guard presentMirror, let capture, capture.hasFrame, savedFrame != nil else { return false }
         if capture.view.placingWindow || panel.inLiveResize { return panel.isVisible }
+        if placement == .topRightTile && !settleExternalTileMove() { return true }
+        // System tiling shortcuts can reposition the panel without a view drag.
+        if panel.isVisible, placement != .topRightTile { rememberTopRightTile() }
+        guard let requested = savedFrame else { return false }
         let screen = NSScreen.screens.max { lhs, rhs in
             let a = lhs.frame.intersection(requested), b = rhs.frame.intersection(requested)
             return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
@@ -617,6 +625,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         } else if placement == .topRightTile, NSEvent.pressedMouseButtons & 1 == 0, panel.frame != target {
             panel.setFrame(target, display: true)
         }
+        if placement == .topRightTile { appliedTileFrame = panel.frame }
         if !isPresented(panel, on: screen, matching: manualFrame) {
             let missingSince = offDisplaySince ?? now
             offDisplaySince = missingSince
@@ -637,6 +646,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             replacement.orderFrontRegardless()
             previous.close()
             capture.view.refreshHover()
+            if placement == .topRightTile { appliedTileFrame = replacement.frame }
             guard isPresented(replacement, on: screen, matching: manualFrame) else {
                 message("현재 데스크톱에 PiP 연결 중")
                 return false
@@ -645,6 +655,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         offDisplaySince = nil
         message(parked?.ready == true ? "모든 데스크톱에 Edge PiP 표시 중" : "현재 데스크톱에 PiP 표시 중")
         return true
+    }
+
+    private func settleExternalTileMove() -> Bool {
+        let frame = panel.frame
+        guard let appliedTileFrame, frame != appliedTileFrame, panel.isVisible, panel.isOnActiveSpace,
+              let screen = panel.screen, screen.frame.contains(frame),
+              isPresented(panel, on: screen, matching: nil) else {
+            pendingTileMove = nil
+            return true
+        }
+        if let pendingTileMove, pendingTileMove.frame == frame {
+            guard now - pendingTileMove.since >= 0.2 else { return false }
+            rememberDrag()
+            return true
+        }
+        pendingTileMove = (frame, now)
+        return false
     }
 
     private func isPresented(_ window: NSWindow, on screen: NSScreen, matching manualFrame: CGRect?) -> Bool {
@@ -661,22 +688,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func rememberDrag() {
         let frame = panel.frame
+        appliedTileFrame = nil
+        pendingTileMove = nil
         guard NSScreen.screens.contains(where: { PiPPlacement.hasVisibleArea(frame, on: $0.frame) }) else {
             rememberUserFrame()
             return
         }
         offDisplaySince = nil
-        if let screen = panel.screen, screen.frame.contains(frame), isFullscreen(screen),
-           PiPPlacement.isTopRightTile(frame, in: screen.visibleFrame) ||
-           PiPPlacement.isTopRightTile(frame, in: screen.frame) {
-            placement = .topRightTile
-            let target = PiPPlacement.topRightQuarter(of: screen.frame)
-            savedFrame = target
-            panel.setFrame(target, display: true)
-        } else {
-            placement = .manual
-            savedFrame = frame
-        }
+        if rememberTopRightTile() { return }
+        placement = .manual
+        savedFrame = frame
+    }
+
+    @discardableResult
+    private func rememberTopRightTile() -> Bool {
+        let frame = panel.frame
+        let aspect = panel.contentAspectRatio
+        guard let screen = panel.screen, screen.frame.contains(frame),
+              PiPPlacement.isTopRightTile(frame, in: screen.visibleFrame, aspect: aspect) ||
+                PiPPlacement.isTopRightTile(frame, in: screen.frame, aspect: aspect),
+              isFullscreen(screen) else { return false }
+        placement = .topRightTile
+        savedFrame = PiPPlacement.topRightQuarter(of: screen.frame)
+        return true
     }
 
     func rememberUserFrame() {
@@ -716,6 +750,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         stopCapture()
         source = nil; savedFrame = nil; presentMirror = false; retryAfter = 0
         placement = .automatic
+        appliedTileFrame = nil
+        pendingTileMove = nil
         message("Edge PIP 대기 중")
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
