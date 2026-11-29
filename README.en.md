@@ -19,7 +19,7 @@ The DMG supports Apple silicon and Intel Macs running macOS 15 or later. [Downlo
 1. Open **Edge PiP** in the DMG and click **Install**. Quit an existing copy of Edge PiP from the menu bar before upgrading with the DMG.
 2. Grant the requested macOS permissions, choose your browser, and follow the in-app instructions to add the extension once. You can reopen the guide from the menu bar.
 
-Ad hoc builds are available as previews on the [releases page](https://github.com/junoh-moon/edge-pip-macos/releases). If macOS blocks the first launch, see Apple’s instructions for approving an app. [Open an app on Mac](https://support.apple.com/en-us/102445)
+GitHub stable releases use ad hoc signing by default. If macOS blocks the first launch, see Apple’s instructions for approving an app. [Open an app on Mac](https://support.apple.com/en-us/102445)
 
 ## Build from source
 
@@ -47,7 +47,7 @@ python3 scripts/package-release.py
 
 The release app checks GitHub at startup and every six hours. It installs automatically once PiP is idle if the new app meets the existing signing requirements. If signing changes, it asks before replacing the app because macOS may require Screen Recording and Accessibility approval again. Users on v1.5.12 or earlier should install this change once from the DMG. Open **About Edge PiP** from the menu bar to see the version and build or check for updates.
 
-Stable releases use notarization and a **Developer ID Application** certificate from the same Apple Developer ID team. To enable signed release builds, set the Actions secrets `EDGE_PIP_SIGNING_P12` (Base64-encoded P12), `EDGE_PIP_SIGNING_PASSWORD`, `EDGE_PIP_NOTARY_APPLE_ID`, `EDGE_PIP_NOTARY_PASSWORD` (app-specific password), and `EDGE_PIP_NOTARY_TEAM_ID`. Builds made without these settings are previews and stay out of the automatic update feed. [Apple code signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
+Apple Developer ID signing and notarization are optional. To enable them, set the Actions secrets `EDGE_PIP_SIGNING_P12` (Base64-encoded P12), `EDGE_PIP_SIGNING_PASSWORD`, `EDGE_PIP_NOTARY_APPLE_ID`, `EDGE_PIP_NOTARY_PASSWORD` (app-specific password), and `EDGE_PIP_NOTARY_TEAM_ID`. [Apple code signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
 
 A release build explicitly enrolled with `EDGE_PIP_SIGNING_SHA1` keeps that local Keychain identity. It also checks GitHub previews, verifies the downloaded package, and signs the app and helpers with that identity before replacement. The private key remains in the local Keychain.
 

@@ -17,7 +17,7 @@ Mac용 DMG는 Apple Silicon과 Intel을 지원합니다. [GitHub Releases](https
 1. DMG에서 **Edge PiP**를 열고 **설치**를 누르십시오. 기존 Edge PiP를 사용 중이라면 먼저 메뉴 막대에서 종료하십시오.
 2. macOS가 요청하는 권한을 허용하고, 사용할 브라우저를 선택해 확장 설치 안내를 한 번 따르십시오. 메뉴 막대의 **브라우저 확장 설정…**에서 안내를 다시 열 수 있습니다.
 
-임시 서명 빌드는 [전체 릴리스](https://github.com/junoh-moon/edge-pip-macos/releases)에서 시험판으로 받을 수 있습니다. macOS가 앱 열기를 차단하면 Apple의 앱별 승인 안내를 확인하십시오. [macOS에서 앱 열기](https://support.apple.com/ko-kr/102445)
+GitHub 정식 릴리스는 기본적으로 임시 서명을 사용합니다. macOS가 앱 열기를 차단하면 Apple의 앱별 승인 안내를 확인하십시오. [macOS에서 앱 열기](https://support.apple.com/ko-kr/102445)
 
 `main`에 앱, 확장, 리소스 또는 빌드 스크립트 변경이 올라오면 GitHub Actions가 DMG, 자동 업데이트용 앱 ZIP, 별도 확장 ZIP과 SHA-256 체크섬을 한 릴리스로 발행합니다. 버전은 앱 버전의 앞 두 숫자와 해당 커밋까지 `main`의 첫 번째 부모를 따라 센 커밋 수로 정합니다. 태그와 패키지 내부 버전이 일치합니다. 같은 커밋의 재실행은 기존 릴리스를 유지합니다.
 
@@ -31,7 +31,7 @@ python3 scripts/package-release.py
 
 릴리스 DMG에서 설치한 앱은 실행 시와 이후 6시간마다 GitHub의 최신 안정 릴리스를 확인합니다. 새 버전이 기존 앱과 같은 서명 요구사항을 충족하면 PiP 종료 후 업데이트합니다. 서명이 달라 화면 기록과 손쉬운 사용 권한을 다시 승인해야 할 수 있으면 앱을 교체하기 전에 확인을 받습니다. v1.5.12 이하에서는 이 동작이 적용된 새 버전을 DMG로 한 번 설치하십시오.
 
-안정 릴리스는 동일한 Apple Developer ID 팀의 **Developer ID Application** 서명과 공증을 사용합니다. GitHub Actions에서 서명하려면 비밀 변수 `EDGE_PIP_SIGNING_P12`(Base64로 인코딩한 P12), `EDGE_PIP_SIGNING_PASSWORD`, `EDGE_PIP_NOTARY_APPLE_ID`, `EDGE_PIP_NOTARY_PASSWORD`(앱 전용 암호), `EDGE_PIP_NOTARY_TEAM_ID`를 설정하십시오. 이 설정 없이 만든 시험판은 자동 업데이트 대상에서 제외합니다. [Apple의 코드 서명 요구사항](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
+Apple Developer ID 서명과 공증은 선택 사항입니다. 사용할 경우 GitHub Actions 비밀 변수 `EDGE_PIP_SIGNING_P12`(Base64로 인코딩한 P12), `EDGE_PIP_SIGNING_PASSWORD`, `EDGE_PIP_NOTARY_APPLE_ID`, `EDGE_PIP_NOTARY_PASSWORD`(앱 전용 암호), `EDGE_PIP_NOTARY_TEAM_ID`를 설정하십시오. [Apple의 코드 서명 요구사항](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
 
 개인 Mac용으로 같은 키체인 인증서를 계속 쓰려면 릴리스 빌드에 `EDGE_PIP_SIGNING_SHA1`로 기존 인증서의 지문을 지정하십시오. 이렇게 설치한 앱은 GitHub 시험판도 확인하며, 패키지 검증 뒤 이 Mac의 같은 키로 서명하고 기존 요구사항과 일치할 때 교체합니다. 개인 키는 키체인에 보관됩니다.
 
