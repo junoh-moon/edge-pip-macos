@@ -192,7 +192,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     var listening = false
     private var setupError: Error?
     var savedFrame: NSRect?
-    private var tiledTopRight = false
+    private enum Placement { case automatic, manual, topRightTile }
+    private var placement = Placement.automatic
     var lastRepaired: TimeInterval = 0
     var offDisplaySince: TimeInterval?
     var nativeVisibleSince: TimeInterval?
@@ -309,6 +310,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         }
         allowed = CGPreflightScreenCaptureAccess()
         if !allowed { allowed = CGRequestScreenCaptureAccess() }
+        logger.notice("Capture permissions at startup: screen recording = \(self.allowed, privacy: .public), accessibility = \(AXIsProcessTrusted(), privacy: .public)")
         captureGuard.observe { [weak self] in self?.tick() }
         spaceObserver = NSWorkspace.shared.notificationCenter.addObserver(forName: NSWorkspace.activeSpaceDidChangeNotification,
                 object: nil, queue: .main) { [weak self] _ in
@@ -584,18 +586,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @discardableResult
     func presentIfReady() -> Bool {
         guard presentMirror, let capture, capture.hasFrame, let requested = savedFrame else { return false }
-        if capture.view.draggingWindow { return panel.isVisible }
+        if capture.view.placingWindow || panel.inLiveResize { return panel.isVisible }
         let screen = NSScreen.screens.max { lhs, rhs in
             let a = lhs.frame.intersection(requested), b = rhs.frame.intersection(requested)
             return (a.isNull ? 0 : a.width * a.height) < (b.isNull ? 0 : b.width * b.height)
         }
         guard let screen else { return false }
         let target: NSRect
-        if tiledTopRight {
+        let manualFrame: CGRect?
+        switch placement {
+        case .topRightTile:
             target = PiPPlacement.topRightQuarter(of: isFullscreen(screen) ? screen.frame : screen.visibleFrame)
-        } else {
+            manualFrame = nil
+        case .manual where PiPPlacement.hasVisibleArea(requested, on: screen.frame):
+            target = requested
+            manualFrame = PiPPlacement.quartzFrame(requested, screen: screen.frame, quartzScreen: screen.quartzBounds)
+        default:
+            placement = .automatic
             target = fitted(requested, to: screen.visibleFrame)
             savedFrame = target
+            manualFrame = nil
         }
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if !panel.isVisible || panel.alphaValue == 0 {
@@ -604,10 +614,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             panel.ignoresMouseEvents = false
             panel.orderFrontRegardless()
             capture.view.refreshHover()
-        } else if tiledTopRight, NSEvent.pressedMouseButtons & 1 == 0, panel.frame != target {
+        } else if placement == .topRightTile, NSEvent.pressedMouseButtons & 1 == 0, panel.frame != target {
             panel.setFrame(target, display: true)
         }
-        if !isPresented(panel, on: screen) {
+        if !isPresented(panel, on: screen, matching: manualFrame) {
             let missingSince = offDisplaySince ?? now
             offDisplaySince = missingSince
             guard now - missingSince >= 0.9, now - lastRepaired >= 1 else {
@@ -621,12 +631,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             let replacement = makeVideoPanel(frame: target)
             replacement.contentAspectRatio = previous.contentAspectRatio
             replacement.minSize = previous.minSize
+            if manualFrame != nil { replacement.setFrame(target, display: false) }
             replacement.contentView = capture.view
             panel = replacement
             replacement.orderFrontRegardless()
             previous.close()
             capture.view.refreshHover()
-            guard isPresented(replacement, on: screen) else {
+            guard isPresented(replacement, on: screen, matching: manualFrame) else {
                 message("현재 데스크톱에 PiP 연결 중")
                 return false
             }
@@ -636,11 +647,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return true
     }
 
-    private func isPresented(_ window: NSWindow, on screen: NSScreen) -> Bool {
+    private func isPresented(_ window: NSWindow, on screen: NSScreen, matching manualFrame: CGRect?) -> Bool {
         let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, CGWindowID(window.windowNumber)) as? [[String: Any]]
         guard let row = rows?.first, row[kCGWindowIsOnscreen as String] as? Bool == true,
               let info = WindowInfo(row) else { return false }
-        return screen.quartzBounds.insetBy(dx: -4, dy: -4).contains(info.frame)
+        return PiPPlacement.isPresented(info.frame, on: screen.quartzBounds, matching: manualFrame)
     }
     private func fitted(_ frame: NSRect, to bounds: NSRect) -> NSRect {
         let factor = min(1, bounds.width / frame.width, bounds.height / frame.height)
@@ -648,21 +659,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         return NSRect(x:min(max(frame.minX,bounds.minX),bounds.maxX-width),
                       y:min(max(frame.minY,bounds.minY),bounds.maxY-height),width:width,height:height)
     }
-    private func rememberDrag() {
-        guard let screen = panel.screen, isFullscreen(screen),
-              PiPPlacement.isTopRightTile(panel.frame, in: screen.visibleFrame) ||
-              PiPPlacement.isTopRightTile(panel.frame, in: screen.frame) else {
+    func rememberDrag() {
+        let frame = panel.frame
+        guard NSScreen.screens.contains(where: { PiPPlacement.hasVisibleArea(frame, on: $0.frame) }) else {
             rememberUserFrame()
             return
         }
-        tiledTopRight = true
-        let target = PiPPlacement.topRightQuarter(of: screen.frame)
-        savedFrame = target
-        panel.setFrame(target, display: true)
+        offDisplaySince = nil
+        if let screen = panel.screen, screen.frame.contains(frame), isFullscreen(screen),
+           PiPPlacement.isTopRightTile(frame, in: screen.visibleFrame) ||
+           PiPPlacement.isTopRightTile(frame, in: screen.frame) {
+            placement = .topRightTile
+            let target = PiPPlacement.topRightQuarter(of: screen.frame)
+            savedFrame = target
+            panel.setFrame(target, display: true)
+        } else {
+            placement = .manual
+            savedFrame = frame
+        }
     }
 
     func rememberUserFrame() {
-        tiledTopRight = false
+        if placement == .manual,
+           NSScreen.screens.contains(where: { PiPPlacement.hasVisibleArea(panel.frame, on: $0.frame) }) {
+            savedFrame = panel.frame
+            return
+        }
+        placement = .automatic
         guard let screen=panel.screen else { return }
         // Size is valid even if a concurrent Space animation offsets the origin.
         if screen.visibleFrame.insetBy(dx:-2,dy:-2).contains(panel.frame) {
@@ -692,7 +715,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         nativeVisibleSince=nil; offDisplaySince=nil
         stopCapture()
         source = nil; savedFrame = nil; presentMirror = false; retryAfter = 0
-        tiledTopRight = false
+        placement = .automatic
         message("Edge PIP 대기 중")
     }
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {

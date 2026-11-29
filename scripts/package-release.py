@@ -15,6 +15,16 @@ os.chdir(root)
 def run(*args, **kwargs):
     return subprocess.run(args, check=True, **kwargs)
 
+def notarize(archive, product):
+    run("xcrun", "notarytool", "submit", archive, "--wait",
+        "--keychain", os.environ["EDGE_PIP_NOTARY_KEYCHAIN"], "--keychain-profile", "edge-pip-release")
+    run("xcrun", "stapler", "staple", product)
+    run("xcrun", "stapler", "validate", product)
+
+developer_id = os.environ.get("EDGE_PIP_DEVELOPER_ID_SHA1")
+if bool(developer_id) != bool(os.environ.get("EDGE_PIP_NOTARY_KEYCHAIN")):
+    sys.exit("Configure Developer ID and notarization together.")
+
 # Ignore non-source files in the checkout and compile an exact git archive below.
 version = subprocess.check_output([sys.executable, "scripts/release-version.py"], text=True).strip()
 if subprocess.check_output(["git", "status", "--porcelain", "--untracked-files=no"]).strip():
@@ -41,18 +51,29 @@ with tempfile.TemporaryDirectory(prefix="edge-pip-release-") as scratch:
     run("codesign", "--verify", "--strict", "--deep", bundle)
     for binary in (bundle / "Contents/MacOS").iterdir():
         run("xcrun", "lipo", binary, "-verify_arch", "arm64", "x86_64")
+    if developer_id:
+        app_notary_zip = scratch / "notarize-app.zip"
+        run("/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", bundle, app_notary_zip)
+        notarize(app_notary_zip, bundle)
     (volume / "Applications").symlink_to("/Applications")
     shutil.copyfile(src / "Resources/Install.txt", volume / "Install.txt")
     dmg = out / f"Edge-PiP-{version}-macOS.dmg"
     run("hdiutil", "create", "-quiet", "-ov", "-fs", "HFS+", "-format", "UDZO",
         "-volname", "Edge PiP", "-srcfolder", volume, dmg)
+    if developer_id:
+        run("codesign", "--force", "--sign", developer_id, "--timestamp", dmg)
+        notarize(dmg, dmg)
     run("hdiutil", "verify", "-quiet", dmg)
 
-    update_zip = out / f"Edge-PiP-{version}-macOS.zip"
-    run("/usr/bin/ditto", "-c", "-k", "--keepParent", bundle, update_zip)
+    update_zip = out / f"Edge-PiP-{version}-macOS-update.zip"
+    run("/usr/bin/ditto", "-c", "-k", "--sequesterRsrc", "--keepParent", bundle, update_zip)
     with zipfile.ZipFile(update_zip) as check:
         if check.testzip() or "Edge PiP.app/Contents/MacOS/EdgePiP" not in check.namelist():
             sys.exit("Invalid app update archive.")
+    if developer_id:
+        unpacked = scratch / "check-update"
+        run("/usr/bin/ditto", "-x", "-k", update_zip, unpacked)
+        run("xcrun", "stapler", "validate", unpacked / bundle.name)
 
     extension = out / f"Edge-PiP-Controls-{version}.zip"
     controls = bundle / "Contents/Resources/EdgePiPControls"

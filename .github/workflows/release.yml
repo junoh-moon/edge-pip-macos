@@ -21,7 +21,7 @@ jobs:
   publish:
     if: github.ref == 'refs/heads/main'
     runs-on: macos-15
-    timeout-minutes: 20
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
@@ -39,6 +39,14 @@ jobs:
           "$RUNNER_TEMP/install-test"
           xcrun swiftc Sources/{MediaLink,SupportedBrowser}.swift Tests/MediaConnections.swift -o "$RUNNER_TEMP/link-test"
           "$RUNNER_TEMP/link-test"
+      - name: Configure Developer ID signing
+        env:
+          EDGE_PIP_SIGNING_P12: ${{ secrets.EDGE_PIP_SIGNING_P12 }}
+          EDGE_PIP_SIGNING_PASSWORD: ${{ secrets.EDGE_PIP_SIGNING_PASSWORD }}
+          EDGE_PIP_NOTARY_APPLE_ID: ${{ secrets.EDGE_PIP_NOTARY_APPLE_ID }}
+          EDGE_PIP_NOTARY_PASSWORD: ${{ secrets.EDGE_PIP_NOTARY_PASSWORD }}
+          EDGE_PIP_NOTARY_TEAM_ID: ${{ secrets.EDGE_PIP_NOTARY_TEAM_ID }}
+        run: bash scripts/configure-release-signing.sh
       - name: Build and verify packages
         env:
           EDGE_PIP_CHROME_STORE_ID: ${{ vars.EDGE_PIP_CHROME_STORE_ID }}

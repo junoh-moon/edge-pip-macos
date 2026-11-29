@@ -8,6 +8,7 @@ Use built-in Picture-in-Picture (PiP) in Microsoft Edge, Google Chrome, Chromium
 
 - For ordinary videos, the Mac app shows one floating PiP window across Spaces. The browser’s PiP window supplies the video frames from offscreen and resizes with the floating window.
 - Hover over the video to resize it, close PiP, or return to the original tab. The browser extension connects the controls to the video. You can play or pause, seek, adjust the volume, and skip to the previous or next video when the site supports it.
+- Drag the PiP window partly past a screen edge to leave it there. If a Space change strands the window, it returns to your last placement.
 - Over a full-screen app, drag PiP to the top-right corner to tile it flush with the display edges in the top-right quarter.
 - For protected playback on services such as TVING, the Mac app pauses capture and leaves the browser’s native PiP visible. The app resumes capture for ordinary videos once protected playback ends. Video and audio are never saved to disk.
 
@@ -18,7 +19,7 @@ The DMG supports Apple silicon and Intel Macs running macOS 15 or later. [Downlo
 1. Open **Edge PiP** in the DMG and click **Install**. Quit an existing copy of Edge PiP from the menu bar before upgrading with the DMG.
 2. Grant the requested macOS permissions, choose your browser, and follow the in-app instructions to add the extension once. You can reopen the guide from the menu bar.
 
-Public builds use an ad hoc signature. If macOS blocks the first launch, see Apple’s instructions for approving an app. [Open an app on Mac](https://support.apple.com/en-us/102445)
+Ad hoc builds are available as previews on the [releases page](https://github.com/junoh-moon/edge-pip-macos/releases). If macOS blocks the first launch, see Apple’s instructions for approving an app. [Open an app on Mac](https://support.apple.com/en-us/102445)
 
 ## Build from source
 
@@ -44,7 +45,11 @@ python3 scripts/package-release.py
 
 ### Automatic updates
 
-The release app checks GitHub at startup and every six hours. It verifies the update ZIP against the SHA-256 digest from GitHub, checks the app identifier, version and code signature, then replaces and relaunches the app once PiP is idle. Open **About Edge PiP** from the menu bar to see the version and build or check for updates.
+The release app checks GitHub at startup and every six hours. It installs automatically once PiP is idle if the new app meets the existing signing requirements. If signing changes, it asks before replacing the app because macOS may require Screen Recording and Accessibility approval again. Users on v1.5.12 or earlier should install this change once from the DMG. Open **About Edge PiP** from the menu bar to see the version and build or check for updates.
+
+Stable releases use notarization and a **Developer ID Application** certificate from the same Apple Developer ID team. To enable signed release builds, set the Actions secrets `EDGE_PIP_SIGNING_P12` (Base64-encoded P12), `EDGE_PIP_SIGNING_PASSWORD`, `EDGE_PIP_NOTARY_APPLE_ID`, `EDGE_PIP_NOTARY_PASSWORD` (app-specific password), and `EDGE_PIP_NOTARY_TEAM_ID`. Builds made without these settings are previews and stay out of the automatic update feed. [Apple code signing requirements](https://developer.apple.com/documentation/technotes/tn3127-inside-code-signing-requirements/)
+
+A release build explicitly enrolled with `EDGE_PIP_SIGNING_SHA1` keeps that local Keychain identity. It also checks GitHub previews, verifies the downloaded package, and signs the app and helpers with that identity before replacement. The private key remains in the local Keychain.
 
 The bundled extension files are updated with the app. Restart your browser or reload the extension to activate new code. An extension already loaded from the standalone ZIP still connects to the app. To switch to the bundled version, remove the old extension and follow the menu bar’s browser setup guide.
 

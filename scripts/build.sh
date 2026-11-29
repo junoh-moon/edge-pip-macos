@@ -18,6 +18,10 @@ if [[ -n "${EDGE_PIP_RELEASE_VERSION:-}" ]]; then
     plutil -replace EdgePiPReleaseBuild -bool true "$app/Contents/Info.plist"
     plutil -replace CFBundleShortVersionString -string "$EDGE_PIP_RELEASE_VERSION" "$app/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "${EDGE_PIP_BUILD_NUMBER:?}" "$app/Contents/Info.plist"
+    if [[ -n "${EDGE_PIP_SIGNING_SHA1:-}" && -z "${EDGE_PIP_DEVELOPER_ID_SHA1:-}" ]]; then
+        [[ "$EDGE_PIP_SIGNING_SHA1" =~ ^[0-9A-Fa-f]{40}$ ]] || { echo 'Invalid local signing fingerprint.' >&2; exit 1; }
+        plutil -replace EdgePiPLocalSigningSHA1 -string "$EDGE_PIP_SIGNING_SHA1" "$app/Contents/Info.plist"
+    fi
     if [[ -n "${EDGE_PIP_CHROME_STORE_ID:-}" ]]; then
         [[ "$EDGE_PIP_CHROME_STORE_ID" =~ ^[a-p]{32}$ ]] || { echo 'Invalid Chrome Web Store extension ID.' >&2; exit 1; }
         plutil -replace EdgePiPChromeStoreID -string "$EDGE_PIP_CHROME_STORE_ID" "$app/Contents/Info.plist"
@@ -50,7 +54,10 @@ done
 
 sign() {
     local path="$1" identifier="$2"
-    if [[ -n "${EDGE_PIP_SIGNING_SHA1:-}" ]]; then
+    if [[ -n "${EDGE_PIP_DEVELOPER_ID_SHA1:-}" ]]; then
+        /usr/bin/codesign --force --sign "$EDGE_PIP_DEVELOPER_ID_SHA1" --timestamp --options runtime \
+            --identifier "$identifier" "$path"
+    elif [[ -n "${EDGE_PIP_SIGNING_SHA1:-}" ]]; then
         /usr/bin/codesign --force --sign "$EDGE_PIP_SIGNING_SHA1" --timestamp=none \
             --identifier "$identifier" --requirements "=designated => identifier \"$identifier\" and certificate leaf = H\"$EDGE_PIP_SIGNING_SHA1\"" "$path"
     else

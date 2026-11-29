@@ -86,7 +86,11 @@ import Foundation
             _ = try AppInstaller.install(from: original, to: app, appIsRunning: { true })
             preconditionFailure("Replaced a running app")
         } catch AppInstaller.Failure.appRunning {}
-        let upgrade = try AppInstaller.install(from: original, to: app, appIsRunning: { false })
+        do {
+            _ = try AppInstaller.install(from: original, to: app, appIsRunning: { false })
+            preconditionFailure("Replaced an app with a different signature without approval")
+        } catch ReleaseUpdate.Failure.differentSigningIdentity {}
+        let upgrade = try AppInstaller.install(from: original, to: app, acceptingPermissionChange: true, appIsRunning: { false })
         let newVersion = try ReleaseUpdate.version(of: app)
         precondition(upgrade.backup != nil && newVersion == "1.5.12")
         try upgrade.finish(launched: false)

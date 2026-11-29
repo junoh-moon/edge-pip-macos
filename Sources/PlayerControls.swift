@@ -12,10 +12,12 @@ private final class PlayerSlider: NSSlider {
 }
 private final class Grip: NSView {
     var didPlace: (() -> Void)?
+    private(set) var resizing = false
     private var startFrame = NSRect.zero, startPoint = NSPoint.zero
     override func resetCursorRects() { addCursorRect(bounds,cursor:.crosshair) }
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
+        resizing = true
         startFrame = window?.frame ?? .zero; startPoint = NSEvent.mouseLocation
     }
     override func mouseDragged(with event: NSEvent) {
@@ -29,7 +31,10 @@ private final class Grip: NSView {
         let height=width/aspect
         w.setFrame(NSRect(x:startFrame.minX,y:startFrame.maxY-height,width:width,height:height),display:true)
     }
-    override func mouseUp(with event:NSEvent) { didPlace?() }
+    override func mouseUp(with event:NSEvent) {
+        resizing = false
+        didPlace?()
+    }
     override func draw(_ rect:NSRect) {
         NSColor.white.withAlphaComponent(0.72).setStroke()
         let lines=NSBezierPath(); lines.lineWidth=1.5; lines.lineCapStyle = .round
@@ -54,7 +59,9 @@ final class VideoView: NSView {
     var didDrag: (() -> Void)?
     private var dragStart: NSRect?
     private var releasedFrame: NSRect?
-    var draggingWindow: Bool { dragStart != nil }
+    var placingWindow: Bool {
+        dragStart != nil || (grip.resizing && NSEvent.pressedMouseButtons & 1 != 0)
+    }
     var command: ((String, Double?) -> Void)?
     private var media: MediaState?
     private var tracking: NSTrackingArea?

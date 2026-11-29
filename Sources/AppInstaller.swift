@@ -50,7 +50,8 @@ enum AppInstaller {
         }
     }
 
-    static func install(from original: URL, to target: URL, appIsRunning: () -> Bool) throws -> Installation {
+    static func install(from original: URL, to target: URL, acceptingPermissionChange: Bool = false,
+                        appIsRunning: () -> Bool) throws -> Installation {
         let fileManager = FileManager.default
         let incomingVersion = try ReleaseUpdate.version(of: original)
         let directory = try fileManager.url(for: .itemReplacementDirectory, in: .userDomainMask,
@@ -76,6 +77,10 @@ enum AppInstaller {
                     return Installation(app: target, newlyInstalled: false, backup: nil)
                 }
                 guard !appIsRunning() else { throw Failure.appRunning }
+                try ReleaseUpdate.preserveLocalIdentity(from: target, on: copy)
+                guard acceptingPermissionChange || ReleaseUpdate.signingIdentityMatches(target, copy) else {
+                    throw ReleaseUpdate.Failure.differentSigningIdentity
+                }
                 let stage = ReleaseUpdate.Staged(directory: directory, installedVersion: existing)
                 let receipt = try ReleaseUpdate.Staged.Exchange(old: ReleaseUpdate.inode(of: target),
                                                                  new: ReleaseUpdate.inode(of: copy))
@@ -100,9 +105,21 @@ enum AppInstaller {
         do {
             let target = try destination(home: FileManager.default.homeDirectoryForCurrentUser,
                                          shared: URL(fileURLWithPath: "/Applications"))
-            let installation = try install(from: original, to: target) {
+            let isRunning = {
                 NSRunningApplication.runningApplications(withBundleIdentifier: identifier)
                     .contains { $0.processIdentifier != getpid() && !$0.isTerminated }
+            }
+            let installation: Installation
+            do {
+                installation = try install(from: original, to: target, appIsRunning: isRunning)
+            } catch ReleaseUpdate.Failure.differentSigningIdentity {
+                let warning = NSAlert()
+                warning.messageText = "기존 Edge PiP 교체"
+                warning.informativeText = ReleaseUpdate.Failure.differentSigningIdentity.localizedDescription
+                warning.addButton(withTitle: "취소")
+                warning.addButton(withTitle: "계속 설치")
+                guard warning.runModal() == .alertSecondButtonReturn else { NSApp.terminate(nil); return }
+                installation = try install(from: original, to: target, acceptingPermissionChange: true, appIsRunning: isRunning)
             }
             let options = NSWorkspace.OpenConfiguration()
             options.arguments = ["--browser-setup"]
