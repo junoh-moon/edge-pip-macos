@@ -53,7 +53,7 @@ A release build explicitly enrolled with `EDGE_PIP_SIGNING_SHA1` keeps that loca
 
 The bundled extension files are updated with the app. Restart your browser or reload the extension to activate new code. An extension already loaded from the standalone ZIP still connects to the app. To switch to the bundled version, remove the old extension and follow the menu bar’s browser setup guide.
 
-Submit the release’s Controls ZIP to the Chrome Web Store. After the listing is public, set the `EDGE_PIP_CHROME_STORE_ID` Actions variable to the extension ID. Subsequent app releases open that listing in the selected browser. Disable the unpacked extension before enabling the store version. [Chrome Web Store publishing guide](https://developer.chrome.com/docs/webstore/publish)
+Microsoft Edge Add-ons accepts submissions without a developer registration fee. Set `EDGE_PIP_EDGE_STORE_ID` in Actions to open the Edge listing from the app. Chrome, Chromium, and Brave can use the bundled extension for free. If you publish on the Chrome Web Store separately, set `EDGE_PIP_CHROME_STORE_ID`. Enable one copy of Edge PiP Controls per browser. [Edge Add-ons submission materials](docs/edge-addons.md)
 
 ## Test resolution and window recovery
 

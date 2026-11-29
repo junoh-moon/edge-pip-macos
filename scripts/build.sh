@@ -27,6 +27,11 @@ if [[ -n "${EDGE_PIP_RELEASE_VERSION:-}" ]]; then
         plutil -replace EdgePiPChromeStoreID -string "$EDGE_PIP_CHROME_STORE_ID" "$app/Contents/Info.plist"
         origin_flags+=("-DEDGE_PIP_CHROME_STORE_ID=\"$EDGE_PIP_CHROME_STORE_ID\"")
     fi
+    if [[ -n "${EDGE_PIP_EDGE_STORE_ID:-}" ]]; then
+        [[ "$EDGE_PIP_EDGE_STORE_ID" =~ ^[a-p]{32}$ ]] || { echo 'Invalid Microsoft Edge Add-ons extension ID.' >&2; exit 1; }
+        plutil -replace EdgePiPEdgeStoreID -string "$EDGE_PIP_EDGE_STORE_ID" "$app/Contents/Info.plist"
+        origin_flags+=("-DEDGE_PIP_EDGE_STORE_ID=\"$EDGE_PIP_EDGE_STORE_ID\"")
+    fi
     python3 - "$controls/manifest.json" "$EDGE_PIP_RELEASE_VERSION" <<'PYTHON'
 import json, pathlib, sys
 path = pathlib.Path(sys.argv[1])

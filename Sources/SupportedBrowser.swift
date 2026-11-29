@@ -33,3 +33,23 @@ enum SupportedBrowser: String, CaseIterable {
         return URL(string: "\(scheme)://extensions")!
     }
 }
+
+struct ExtensionStores {
+    let edgeID: String?
+    let chromeID: String?
+
+    func page(for browser: SupportedBrowser) -> URL? {
+        if browser == .edge, let edgeID {
+            return URL(string: "https://microsoftedge.microsoft.com/addons/detail/edge-pip-controls/\(edgeID)")
+        }
+        return chromeID.flatMap { URL(string: "https://chromewebstore.google.com/detail/\($0)") }
+    }
+
+    func allowedIDs(for browser: SupportedBrowser, bundled: String) -> [String] {
+        var ids = [bundled]
+        for id in [chromeID, browser == .edge ? edgeID : nil].compactMap({ $0 }) where !ids.contains(id) {
+            ids.append(id)
+        }
+        return ids
+    }
+}

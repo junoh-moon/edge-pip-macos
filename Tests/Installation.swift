@@ -13,6 +13,21 @@ import Foundation
             try fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: bin.appendingPathComponent(name).path)
         }
         let ids = ["icmpiipbipgffidajlhnhpcacphagnko"]
+        let edgeStoreID = String(repeating: "b", count: 32)
+        let chromeStoreID = String(repeating: "c", count: 32)
+        let edgeOnly = ExtensionStores(edgeID: edgeStoreID, chromeID: nil)
+        precondition(edgeOnly.page(for: .edge)?.host == "microsoftedge.microsoft.com")
+        precondition(edgeOnly.page(for: .edge)?.lastPathComponent == edgeStoreID)
+        for browser in [SupportedBrowser.chrome, .chromium, .brave] {
+            precondition(edgeOnly.page(for: browser) == nil)
+            precondition(edgeOnly.allowedIDs(for: browser, bundled: ids[0]) == ids)
+        }
+        let both = ExtensionStores(edgeID: edgeStoreID, chromeID: chromeStoreID)
+        precondition(both.page(for: .chrome)?.host == "chromewebstore.google.com")
+        precondition(both.allowedIDs(for: .edge, bundled: ids[0]) == ids + [chromeStoreID, edgeStoreID])
+        precondition(both.allowedIDs(for: .edge, bundled: edgeStoreID) == [edgeStoreID, chromeStoreID])
+        let chromeOnly = ExtensionStores(edgeID: nil, chromeID: chromeStoreID)
+        precondition(chromeOnly.page(for: .edge)?.lastPathComponent == chromeStoreID)
         let home = directory.appendingPathComponent("home")
         let support = home.appendingPathComponent("Library/Application Support")
         for (browser, profile) in [(SupportedBrowser.edge, "Microsoft Edge"), (.chrome, "Google/Chrome"),

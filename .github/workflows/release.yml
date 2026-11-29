@@ -49,6 +49,7 @@ jobs:
         run: bash scripts/configure-release-signing.sh
       - name: Build and verify packages
         env:
+          EDGE_PIP_EDGE_STORE_ID: ${{ vars.EDGE_PIP_EDGE_STORE_ID }}
           EDGE_PIP_CHROME_STORE_ID: ${{ vars.EDGE_PIP_CHROME_STORE_ID }}
         run: python3 scripts/package-release.py
       - name: Publish installer, extension and app update

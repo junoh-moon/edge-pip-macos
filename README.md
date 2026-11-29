@@ -37,7 +37,7 @@ Apple Developer ID 서명과 공증은 선택 사항입니다. 사용할 경우 
 
 앱의 안내로 설치한 확장 파일도 함께 갱신됩니다. 브라우저 재시작 또는 확장 새로고침 시 적용됩니다. 이전에 별도 ZIP으로 설치한 확장도 연결되며, 앱과 함께 갱신하려면 기존 확장을 제거한 뒤 앱의 **브라우저 확장 설정…**을 따르십시오.
 
-Chrome 웹 스토어에는 릴리스의 Controls ZIP을 제출할 수 있습니다. 스토어에 공개된 뒤 저장소의 Actions 변수 `EDGE_PIP_CHROME_STORE_ID`에 확장 ID를 설정하십시오. 이후 릴리스의 **브라우저 확장 설정…**에서 선택한 브라우저로 스토어를 열 수 있습니다. 기존에 압축을 풀어 설치한 확장은 스토어 버전을 켜기 전에 끄십시오. [Chrome 웹 스토어 제출 안내](https://developer.chrome.com/docs/webstore/publish)
+Edge 추가 기능 스토어에 무료로 제출할 수 있습니다. 저장소의 Actions 변수 `EDGE_PIP_EDGE_STORE_ID`를 설정하면 앱에서 Edge 스토어 설치를 열 수 있습니다. Chrome·Chromium·Brave는 내장 확장으로 무료 설치할 수 있습니다. Chrome 웹 스토어에 따로 공개한 경우 `EDGE_PIP_CHROME_STORE_ID`를 설정하십시오. 한 브라우저에서 Edge PiP Controls는 한 개만 켜 두십시오. [Edge 제출 자료](docs/edge-addons.md)
 
 ## 빌드와 설치
 
