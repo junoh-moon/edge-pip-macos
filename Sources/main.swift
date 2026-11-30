@@ -51,9 +51,10 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     private var droppedFrame = false
     var watchdog = CaptureWatchdog()
 
-    init(view: VideoView, hasDisplayedFrame: Bool = false) {
+    init(view: VideoView, hasDisplayedFrame: Bool = false, presentationSize: CGSize? = nil) {
         self.view = view
         self.hasFrame = hasDisplayedFrame
+        self.presentationSize = presentationSize
         super.init()
     }
     var stream: SCStream?
@@ -62,6 +63,7 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
     private(set) var cancelled = false
     var starting = false
     private(set) var hasFrame = false
+    private(set) var presentationSize: CGSize?
 
     @MainActor func start(source: WindowInfo, protection: CaptureGuard) async throws {
         let content = try await SCShareableContent.excludingDesktopWindows(true, onScreenWindowsOnly: false)
@@ -156,10 +158,18 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
         CFDictionarySetValue(metadata, Unmanaged.passUnretained(kCMSampleAttachmentKey_DisplayImmediately).toOpaque(),
                              Unmanaged.passUnretained(kCFBooleanTrue).toOpaque())
         renderer.enqueue(sample)
+        var sizeChanged = false
+        if let format = sample.formatDescription {
+            let size = CMVideoFormatDescriptionGetPresentationDimensions(format, usePixelAspectRatio: true, useCleanAperture: true)
+            if size.width > 0, size.height > 0, size.width.isFinite, size.height.isFinite, size != presentationSize {
+                presentationSize = size
+                sizeChanged = true
+            }
+        }
         droppedFrame = false
         lastOutputAt = ProcessInfo.processInfo.systemUptime
         watchdog.recordFrame(at: lastOutputAt)
-        if !hasFrame { hasFrame = true; onFrame?() }
+        if !hasFrame || sizeChanged { hasFrame = true; onFrame?() }
     }
 
     func stream(_ stream: SCStream, didStopWithError error: Error) {
@@ -555,7 +565,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     }
     func beginCapture(_ pip:WindowInfo, screen:NSScreen, reusing previous:Capture?=nil) {
         guard !captureGuard.isBlockingCapture else { tick(); return }
-        let capture=Capture(view:previous?.view ?? VideoView(frame:.zero), hasDisplayedFrame:previous?.hasFrame == true)
+        let capture = Capture(view: previous?.view ?? VideoView(frame: .zero),
+                              hasDisplayedFrame: previous?.hasFrame == true,
+                              presentationSize: previous?.presentationSize)
         if let previous { capture.watchdog = previous.watchdog.replacement() }
         self.capture=capture
         if savedFrame == nil {
@@ -603,7 +615,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         let manualFrame: CGRect?
         switch placement {
         case .topRightTile:
-            target = PiPPlacement.topRightQuarter(of: isFullscreen(screen) ? screen.frame : screen.visibleFrame)
+            target = topRightTile(on: screen, fullscreen: isFullscreen(screen))
             manualFrame = nil
         case .manual where PiPPlacement.hasVisibleArea(requested, on: screen.frame):
             target = requested
@@ -614,6 +626,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             savedFrame = target
             manualFrame = nil
         }
+        capture.view.isTopRightTiled = placement == .topRightTile
         if NSApp.isHidden { NSApp.unhideWithoutActivation() }
         if !panel.isVisible || panel.alphaValue == 0 {
             panel.setFrame(target, display: true)
@@ -708,8 +721,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
                 PiPPlacement.isTopRightTile(frame, in: screen.frame, aspect: aspect),
               isFullscreen(screen) else { return false }
         placement = .topRightTile
-        savedFrame = PiPPlacement.topRightQuarter(of: screen.frame)
+        savedFrame = topRightTile(on: screen, fullscreen: true)
         return true
+    }
+
+    private func topRightTile(on screen: NSScreen, fullscreen: Bool) -> CGRect {
+        let aspect = capture?.presentationSize ?? panel.contentAspectRatio
+        return PiPPlacement.topRightTile(of: fullscreen ? screen.frame : screen.visibleFrame,
+                                         aspect: aspect, backingScale: screen.backingScaleFactor)
     }
 
     func rememberUserFrame() {

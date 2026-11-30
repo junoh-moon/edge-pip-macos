@@ -25,6 +25,25 @@ import CoreGraphics
         precondition(!PiPPlacement.isTopRightTile(systemTile.offsetBy(dx: 0, dy: -30), in: workArea, aspect: videoAspect))
         precondition(!PiPPlacement.isTopRightTile(systemTile, in: workArea, aspect: CGSize(width: 4, height: 3)))
         precondition(PiPPlacement.topRightQuarter(of: actualDisplay).maxY == actualDisplay.maxY)
+        let widescreenTile = PiPPlacement.topRightTile(of: actualDisplay, aspect: videoAspect, backingScale: 2)
+        precondition(widescreenTile == CGRect(x: 855, y: 587, width: 855, height: 481))
+        precondition(PiPPlacement.quartzFrame(widescreenTile, screen: actualDisplay, quartzScreen: actualDisplay)
+            == CGRect(x: 855, y: 0, width: 855, height: 481))
+        let portrait = CGSize(width: 9, height: 16)
+        let portraitTile = PiPPlacement.topRightTile(of: actualDisplay, aspect: portrait, backingScale: 2)
+        precondition(portraitTile.size == CGSize(width: 300.5, height: 534))
+        for bounds in [actualDisplay, workArea, display, CGRect(x: 19, y: 16, width: 1711, height: 1069)] {
+            for scale: CGFloat in [1, 2] {
+                for aspect in [videoAspect, portrait, CGSize(width: 4, height: 3), CGSize(width: 21, height: 9)] {
+                    let tile = PiPPlacement.topRightTile(of: bounds, aspect: aspect, backingScale: scale)
+                    precondition(tile.maxX == bounds.maxX && tile.maxY == bounds.maxY)
+                    precondition(PiPPlacement.topRightQuarter(of: bounds).contains(tile))
+                    precondition(PiPPlacement.isTopRightTile(tile, in: bounds, aspect: aspect))
+                    precondition(tile.width * scale == (tile.width * scale).rounded())
+                    precondition(tile.height * scale == (tile.height * scale).rounded())
+                }
+            }
+        }
         let body = CGRect(x: 8, y: 28, width: 1692, height: 1029)
         let header = CGRect(x: 8, y: 0, width: 1692, height: 72)
         precondition(PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [actualDisplay]))
@@ -38,8 +57,9 @@ import CoreGraphics
         let edgeBody = CGRect(x: 0, y: 25, width: 1710, height: 1043)
         let isEdgeFullscreen = PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [edgeHeader, edgeBody])
         precondition(isEdgeFullscreen)
-        let edgeTile = PiPPlacement.topRightQuarter(of: isEdgeFullscreen ? actualDisplay : workArea)
-        precondition(edgeTile == CGRect(x: 855, y: 534, width: 855, height: 534))
+        let edgeTile = PiPPlacement.topRightTile(of: isEdgeFullscreen ? actualDisplay : workArea,
+                                                aspect: videoAspect, backingScale: 2)
+        precondition(edgeTile == widescreenTile)
         precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [edgeBody]))
         let shortHeader = CGRect(x: 0, y: 0, width: 1710, height: 20)
         precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [shortHeader, edgeBody]))

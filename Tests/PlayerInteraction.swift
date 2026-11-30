@@ -1,4 +1,5 @@
 import AppKit
+import AVFoundation
 
 private final class DragPanel: NSPanel {
     var dragEvents: [NSEvent] = []
@@ -16,6 +17,10 @@ private final class DragPanel: NSPanel {
                                backing: .buffered, defer: false)
         let view = VideoView(frame: frame)
         window.contentView = view
+        view.isTopRightTiled = true
+        precondition(view.video.videoGravity == .resizeAspectFill && view.layer?.cornerRadius == 0)
+        view.isTopRightTiled = false
+        precondition(view.video.videoGravity == .resizeAspect && view.layer?.cornerRadius == 11)
         var actions: [String] = []
         view.command = { action, _ in actions.append(action) }
 

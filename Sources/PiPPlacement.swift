@@ -61,4 +61,17 @@ enum PiPPlacement {
     static func topRightQuarter(of bounds: CGRect) -> CGRect {
         CGRect(x: bounds.midX, y: bounds.midY, width: bounds.width / 2, height: bounds.height / 2)
     }
+
+    static func topRightTile(of bounds: CGRect, aspect: CGSize, backingScale: CGFloat) -> CGRect {
+        let quarter = topRightQuarter(of: bounds)
+        guard aspect.width > 0, aspect.height > 0, aspect.width.isFinite, aspect.height.isFinite,
+              backingScale > 0, backingScale.isFinite else { return quarter }
+        let scale = min(quarter.width / aspect.width, quarter.height / aspect.height)
+        func aligned(_ length: CGFloat, within limit: CGFloat) -> CGFloat {
+            min((length * backingScale).rounded(), (limit * backingScale).rounded(.down)) / backingScale
+        }
+        let width = aligned(aspect.width * scale, within: quarter.width)
+        let height = aligned(aspect.height * scale, within: quarter.height)
+        return CGRect(x: bounds.maxX - width, y: bounds.maxY - height, width: width, height: height)
+    }
 }

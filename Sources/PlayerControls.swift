@@ -44,6 +44,18 @@ private final class Grip: NSView {
 }
 final class VideoView: NSView {
     let video = AVSampleBufferDisplayLayer()
+    var isTopRightTiled = false {
+        didSet {
+            guard isTopRightTiled != oldValue else { return }
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
+            layer?.cornerRadius = isTopRightTiled ? 0 : 11
+            // The tile already fits the frame's aspect. Fill only absorbs rounding
+            // to physical pixels, which can otherwise leave a dark seam.
+            video.videoGravity = isTopRightTiled ? .resizeAspectFill : .resizeAspect
+            CATransaction.commit()
+        }
+    }
     private let shade = CAGradientLayer()
     private let hud = NSView()
     private let closeButton = NSButton(), playButton = NSButton(), muteButton = NSButton()

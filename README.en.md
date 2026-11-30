@@ -10,7 +10,7 @@ Use built-in Picture-in-Picture (PiP) in Microsoft Edge, Google Chrome, Chromium
 - Click the video area to pause or resume playback.
 - Hover over the video to resize it, close PiP, or return to the original tab. The browser extension connects the controls to the video. You can play or pause, seek, adjust the volume, and skip to the previous or next video when the site supports it.
 - Drag the PiP window partly past a screen edge to leave it there. If a Space change strands the window, it returns to your last placement.
-- Over a full-screen app, drag PiP to the top-right corner to tile it flush with the display edges in the top-right quarter.
+- Over a full-screen app, drag PiP to the top-right corner. The video fits within that quarter at its original aspect ratio and meets the top and right display edges.
 - For protected playback on services such as TVING, the Mac app pauses capture and leaves the browser’s native PiP visible. The app resumes capture for ordinary videos once protected playback ends. Video and audio are never saved to disk.
 
 ## Download and install
