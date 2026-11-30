@@ -89,7 +89,10 @@
           switch (msg.action) {
             case "play": await video.play(); break;
             case "pause": video.pause(); break;
-            case "close": await document.exitPictureInPicture(); return;
+            case "close":
+              if (msg.pauseBeforeClosing === true) video.pause();
+              await document.exitPictureInPicture();
+              return;
             case "mute": video.muted = !video.muted; break;
             case "volume":
               if (Number.isFinite(n)) { video.volume = Math.min(1, Math.max(0, n)); video.muted = false; }

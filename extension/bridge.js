@@ -22,6 +22,8 @@ chrome.runtime.onConnect.addListener(frame => {
         await chrome.windows.update(windowId, {focused:true});
         frame.postMessage({type:"control", action:"close"});
       } catch { /* The user may already have closed the tab. */ }
+    } else if (data.action === "close") {
+      frame.postMessage({...data, pauseBeforeClosing:true});
     } else frame.postMessage(data);
   });
   native.onDisconnect.addListener(() => { void chrome.runtime.lastError; frame.disconnect(); });
