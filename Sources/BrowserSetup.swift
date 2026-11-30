@@ -70,17 +70,20 @@ enum BrowserSetup {
         let alert = NSAlert()
         alert.messageText = title
         alert.informativeText = """
-        브라우저에서 개발자 모드를 켜고 ‘압축 풀린 확장 로드’를 누르십시오.
-        폴더 선택 창에서 ⌘⇧G, ⌘V, Return을 차례로 누른 뒤 폴더를 선택하십시오.
+        1. 개발자 모드(Developer mode)를 켜고 ‘압축 풀린 확장 로드’(Load unpacked)를 누르십시오.
+        2. Finder에 표시된 EdgePiPControls 폴더를 폴더 선택 창으로 끌어넣으십시오.
+        3. ‘선택’(Select Folder) 또는 ‘열기’(Open)를 누르십시오.
         """
-        alert.addButton(withTitle: "폴더 경로 복사 및 브라우저 열기")
+        alert.addButton(withTitle: "폴더 표시 및 브라우저 열기")
         alert.addButton(withTitle: "나중에")
         guard alert.runModal() == .alertFirstButtonReturn else { return }
         _ = try register(target.browser)
         guard let resources = Bundle.main.resourceURL else { throw CocoaError(.fileNoSuchFile) }
         let folder = resources.appendingPathComponent("EdgePiPControls", isDirectory: true)
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(folder.path, forType: .string)
+        guard FileManager.default.isReadableFile(atPath: folder.appendingPathComponent("manifest.json").path) else {
+            throw CocoaError(.fileNoSuchFile)
+        }
+        NSWorkspace.shared.activateFileViewerSelecting([folder])
         open(target.browser.extensionsPage, in: target.app)
     }
 

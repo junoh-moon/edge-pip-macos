@@ -57,10 +57,11 @@ final class VideoView: NSView {
     private let grip = Grip()
     var didPlace: (() -> Void)?
     var didDrag: (() -> Void)?
+    private var mousePress: NSEvent?
     private var dragStart: NSRect?
     private var releasedFrame: NSRect?
     var placingWindow: Bool {
-        dragStart != nil || (grip.resizing && NSEvent.pressedMouseButtons & 1 != 0)
+        dragStart != nil || ((mousePress != nil || grip.resizing) && NSEvent.pressedMouseButtons & 1 != 0)
     }
     var command: ((String, Double?) -> Void)?
     private var media: MediaState?
@@ -172,10 +173,38 @@ final class VideoView: NSView {
     }
     override func acceptsFirstMouse(for event:NSEvent?) -> Bool { true }
     override func mouseDown(with event: NSEvent) {
-        guard !compact, let window else { return }
+        guard !compact, window != nil else { return }
+        mousePress = event
+    }
+
+    override func mouseDragged(with event: NSEvent) {
+        guard let press = mousePress, let window, press.window === window,
+              movedSincePress(event, press: press) else { return }
+        mousePress = nil
         dragStart = window.frame
         releasedFrame = nil
-        window.performDrag(with: event)
+        window.performDrag(with: press)
+    }
+
+    override func mouseUp(with event: NSEvent) {
+        let press = mousePress
+        mousePress = nil
+        guard let press, let window, press.window === window, event.window === window,
+              !movedSincePress(event, press: press),
+              bounds.contains(convert(event.locationInWindow, from: nil)), media != nil else { return }
+        playPause()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        mousePress = nil
+        dragStart = nil
+        releasedFrame = nil
+    }
+
+    private func movedSincePress(_ event: NSEvent, press: NSEvent) -> Bool {
+        let a = event.locationInWindow, b = press.locationInWindow
+        return hypot(a.x - b.x, a.y - b.y) >= 3
     }
 
     func finishWindowDrag() {

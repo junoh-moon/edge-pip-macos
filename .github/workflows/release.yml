@@ -39,6 +39,8 @@ jobs:
           "$RUNNER_TEMP/install-test"
           xcrun swiftc Sources/{MediaLink,SupportedBrowser}.swift Tests/MediaConnections.swift -o "$RUNNER_TEMP/link-test"
           "$RUNNER_TEMP/link-test"
+          xcrun swiftc Sources/{MediaLink,SupportedBrowser,PlayerControls}.swift Tests/PlayerInteraction.swift -o "$RUNNER_TEMP/player-test"
+          "$RUNNER_TEMP/player-test"
       - name: Configure Developer ID signing
         env:
           EDGE_PIP_SIGNING_P12: ${{ secrets.EDGE_PIP_SIGNING_P12 }}

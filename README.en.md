@@ -7,6 +7,7 @@ Use built-in Picture-in-Picture (PiP) in Microsoft Edge, Google Chrome, Chromium
 ## How it works
 
 - For ordinary videos, the Mac app shows one floating PiP window across Spaces. The browser’s PiP window supplies the video frames from offscreen and resizes with the floating window.
+- Click the video area to pause or resume playback.
 - Hover over the video to resize it, close PiP, or return to the original tab. The browser extension connects the controls to the video. You can play or pause, seek, adjust the volume, and skip to the previous or next video when the site supports it.
 - Drag the PiP window partly past a screen edge to leave it there. If a Space change strands the window, it returns to your last placement.
 - Over a full-screen app, drag PiP to the top-right corner to tile it flush with the display edges in the top-right quarter.
@@ -18,6 +19,7 @@ The DMG supports Apple silicon and Intel Macs running macOS 15 or later. [Downlo
 
 1. Open **Edge PiP** in the DMG and click **Install**. Quit an existing copy of Edge PiP from the menu bar before upgrading with the DMG.
 2. Grant the requested macOS permissions, choose your browser, and follow the in-app instructions to add the extension once. You can reopen the guide from the menu bar.
+   The folder installation option opens the browser and reveals **EdgePiPControls** in Finder. Turn on **Developer mode**, click **Load unpacked**, then drag that folder from Finder into the picker.
 
 GitHub stable releases use ad hoc signing by default. If macOS blocks the first launch, see Apple’s instructions for approving an app. [Open an app on Mac](https://support.apple.com/en-us/102445)
 
