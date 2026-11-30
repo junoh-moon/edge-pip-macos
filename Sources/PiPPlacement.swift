@@ -38,17 +38,24 @@ enum PiPPlacement {
 
     static func coversFullscreenDisplay(_ display: CGRect, windows: [CGRect]) -> Bool {
         let tolerance: CGFloat = 12
-        let body = CGRect(x: display.minX + tolerance, y: display.minY + 48,
-                          width: display.width - 2 * tolerance, height: display.height - 48 - tolerance)
-        // Some fullscreen apps use a separate, overlapping window for the
-        // header. Both parts must cover the display width and reach each other.
-        return windows.contains { content in
-            guard content.contains(body) else { return false }
-            return windows.contains { header in
-                header.minX <= body.minX && header.maxX >= body.maxX
-                    && header.minY <= display.minY + 4 && header.maxY >= content.minY
-            }
+        let bottom = display.maxY - tolerance
+        let wide = windows.filter {
+            $0.minX <= display.minX + tolerance && $0.maxX >= display.maxX - tolerance &&
+                $0.maxY > display.minY
+        }.sorted { $0.minY < $1.minY }
+        // Require a single main surface for most of the screen, so stacked
+        // desktop tiles are not mistaken for fullscreen.
+        guard let top = wide.first, top.minY <= display.minY + 4,
+              wide.contains(where: { $0.minY <= display.minY + display.height / 4 && $0.maxY >= bottom })
+        else { return false }
+        var covered = top.maxY
+        // Chromium can split the fullscreen toolbar across several windows
+        // and report a one-point seam between the toolbar and the video area.
+        for window in wide.dropFirst() {
+            if window.minY > covered + 2 { break }
+            covered = max(covered, window.maxY)
         }
+        return covered >= bottom
     }
 
     static func topRightQuarter(of bounds: CGRect) -> CGRect {

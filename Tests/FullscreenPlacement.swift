@@ -33,6 +33,25 @@ import CoreGraphics
         precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [header.insetBy(dx: 80, dy: 0), body]))
         precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [header.offsetBy(dx: 0, dy: 25), body]))
 
+        // The fullscreen Edge header ends at y=24 and its body starts at y=25.
+        let edgeHeader = CGRect(x: 0, y: 0, width: 1710, height: 24)
+        let edgeBody = CGRect(x: 0, y: 25, width: 1710, height: 1043)
+        let isEdgeFullscreen = PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [edgeHeader, edgeBody])
+        precondition(isEdgeFullscreen)
+        let edgeTile = PiPPlacement.topRightQuarter(of: isEdgeFullscreen ? actualDisplay : workArea)
+        precondition(edgeTile == CGRect(x: 855, y: 534, width: 855, height: 534))
+        precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [edgeBody]))
+        let shortHeader = CGRect(x: 0, y: 0, width: 1710, height: 20)
+        precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [shortHeader, edgeBody]))
+        // A second Edge profile exposes separate tab and address bars.
+        let tabs = CGRect(x: 0, y: 0, width: 1710, height: 41)
+        let address = CGRect(x: 0, y: 41, width: 1710, height: 40)
+        let page = CGRect(x: 0, y: 81, width: 1710, height: 987)
+        precondition(PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [page, tabs, address]))
+        precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [tabs, page]))
+        let lowerHalf = CGRect(x: 0, y: 534, width: 1710, height: 534)
+        precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [lowerHalf, lowerHalf.offsetBy(dx: 0, dy: -534)]))
+
         let pushed = CGRect(x: -70, y: 640, width: 320, height: 180)
         let quartzDisplay = CGRect(x: -1920, y: -240, width: 1920, height: 1080)
         let pushedInQuartz = PiPPlacement.quartzFrame(pushed, screen: display, quartzScreen: quartzDisplay)
