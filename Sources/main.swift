@@ -715,10 +715,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     @discardableResult
     private func rememberTopRightTile() -> Bool {
         let frame = panel.frame
-        let aspect = panel.contentAspectRatio
-        guard let screen = panel.screen, screen.frame.contains(frame),
-              PiPPlacement.isTopRightTile(frame, in: screen.visibleFrame, aspect: aspect) ||
-                PiPPlacement.isTopRightTile(frame, in: screen.frame, aspect: aspect),
+        guard let screen = panel.screen,
+              PiPPlacement.isSystemTopRightTile(frame, display: screen.frame, visibleFrame: screen.visibleFrame,
+                                                aspect: panel.contentAspectRatio),
               isFullscreen(screen) else { return false }
         placement = .topRightTile
         savedFrame = topRightTile(on: screen, fullscreen: true)

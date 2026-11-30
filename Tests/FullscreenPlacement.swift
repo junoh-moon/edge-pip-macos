@@ -72,6 +72,21 @@ import CoreGraphics
         let lowerHalf = CGRect(x: 0, y: 534, width: 1710, height: 534)
         precondition(!PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [lowerHalf, lowerHalf.offsetBy(dx: 0, dy: -534)]))
 
+        // In Ghostty's fullscreen Space, macOS reported this square tile as
+        // (1189, 24, 522, 522) in Quartz coordinates, one point past the right edge.
+        let ghosttyHeader = CGRect(x: 0, y: 0, width: 1710, height: 72)
+        let ghosttyBody = CGRect(x: 0, y: 28, width: 1710, height: 1040)
+        precondition(PiPPlacement.coversFullscreenDisplay(actualDisplay, windows: [ghosttyHeader, ghosttyBody]))
+        let squareAspect = CGSize(width: 1, height: 1)
+        let squareSystemTile = CGRect(x: 1189, y: 522, width: 522, height: 522)
+        precondition(PiPPlacement.isSystemTopRightTile(squareSystemTile, display: actualDisplay,
+                                                       visibleFrame: workArea, aspect: squareAspect))
+        let pushedTile = squareSystemTile.offsetBy(dx: 1, dy: 0)
+        precondition(!PiPPlacement.isSystemTopRightTile(pushedTile, display: actualDisplay,
+                                                        visibleFrame: workArea, aspect: squareAspect))
+        let squareFullscreenTile = PiPPlacement.topRightTile(of: actualDisplay, aspect: squareAspect, backingScale: 2)
+        precondition(squareFullscreenTile == CGRect(x: 1176, y: 534, width: 534, height: 534))
+
         let pushed = CGRect(x: -70, y: 640, width: 320, height: 180)
         let quartzDisplay = CGRect(x: -1920, y: -240, width: 1920, height: 1080)
         let pushedInQuartz = PiPPlacement.quartzFrame(pushed, screen: display, quartzScreen: quartzDisplay)

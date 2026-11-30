@@ -21,6 +21,13 @@ enum PiPPlacement {
                width: frame.width, height: frame.height)
     }
 
+    static func isSystemTopRightTile(_ frame: CGRect, display: CGRect, visibleFrame: CGRect, aspect: CGSize) -> Bool {
+        // macOS can round a system tile one point beyond the display edge.
+        guard display.insetBy(dx: -1, dy: -1).contains(frame) else { return false }
+        return isTopRightTile(frame, in: visibleFrame, aspect: aspect)
+            || isTopRightTile(frame, in: display, aspect: aspect)
+    }
+
     static func isTopRightTile(_ frame: CGRect, in bounds: CGRect, aspect: CGSize = .zero) -> Bool {
         let quarter = topRightQuarter(of: bounds)
         let margin: CGFloat = 16
