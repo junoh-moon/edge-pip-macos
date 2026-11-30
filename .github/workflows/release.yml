@@ -33,6 +33,8 @@ jobs:
           "$RUNNER_TEMP/stall-test"
           xcrun swiftc Sources/PiPPlacement.swift Tests/FullscreenPlacement.swift -o "$RUNNER_TEMP/placement-test"
           "$RUNNER_TEMP/placement-test"
+          xcrun swiftc Sources/ParkedPiPRecovery.swift Tests/ParkedPiPRestoration.swift -o "$RUNNER_TEMP/parked-pip-test"
+          "$RUNNER_TEMP/parked-pip-test"
           xcrun swiftc Sources/ReleaseUpdate.swift Tests/ReleaseUpdates.swift -o "$RUNNER_TEMP/update-test"
           "$RUNNER_TEMP/update-test"
           xcrun swiftc Sources/{AppInstaller,NativeHostSetup,ReleaseUpdate,SupportedBrowser}.swift Tests/Installation.swift -o "$RUNNER_TEMP/install-test"

@@ -42,11 +42,13 @@ final class ParkedPiP {
     static func hold(pid: pid_t, id: CGWindowID) -> Int32 {
         guard AXIsProcessTrusted(),
               SupportedBrowser.contains(NSRunningApplication(processIdentifier: pid)?.bundleIdentifier) else { return 1 }
-        func source() -> WindowInfo? {
+        func sourceRecord() -> [String: Any]? {
             let rows = CGWindowListCopyWindowInfo(.optionIncludingWindow, id) as? [[String:Any]] ?? []
-            return rows.compactMap(WindowInfo.init).first {
-                $0.id == id && $0.pid == pid && $0.layer == CGWindowLevelForKey(.floatingWindow) && pipTitles.contains($0.title)
-            }
+            return ParkedPiPRecovery.sourceRecord(in: rows, pid: pid, id: id)
+        }
+        func source() -> WindowInfo? {
+            guard let record = sourceRecord(), let info = WindowInfo(record), pipTitles.contains(info.title) else { return nil }
+            return info
         }
         func attribute(_ e: AXUIElement, _ name: String) -> CFTypeRef? {
             var value: CFTypeRef?
@@ -96,49 +98,53 @@ final class ParkedPiP {
         func parkingPoint() -> CGPoint {
             CGPoint(x:(screens().map(\.maxX).max() ?? 0) + 4096, y:original.frame.minY)
         }
-        guard move(parkingPoint()) else { return 3 }
-        defer {
-            if source() != nil {
-                let f = restoreFrame()
-                resize(f.size)
-                _ = move(f.origin)
-            }
-        }
-        guard let moved = frame(window), !screens().contains(where: { $0.intersects(moved) }) else { return 3 }
-        var ack: UInt8 = 1
-        guard write(STDOUT_FILENO, &ack, 1) == 1 else { return 3 }
-        var input = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
-        var pending = Data()
-        var lastCheck = 0.0
-        while true {
-            let n = poll(&input, 1, 300)
-            if n < 0 { if errno == EINTR { continue }; return 4 }
-            if guardState.isBlockingCapture { return 0 }
-            if n > 0 {
-                var bytes = [UInt8](repeating: 0, count: 512)
-                let count = read(STDIN_FILENO, &bytes, bytes.count)
-                guard count > 0 else { return 0 }
-                pending.append(contentsOf: bytes.prefix(count))
-                while let newline = pending.firstIndex(of: 10) {
-                    let fields = String(decoding: pending[..<newline], as: UTF8.self).split(separator: " ").compactMap { Int($0) }
-                    pending.removeSubrange(...newline)
-                    if fields.count == 2, fields.allSatisfy({ (32...16384).contains($0) }) {
-                        resize(CGSize(width: fields[0], height: fields[1]))
+        return ParkedPiPRecovery.run(park: { move(parkingPoint()) }, restore: {
+            // The exact AX element was verified before moving it. Its
+            // WindowServer title or opacity can change while it is hidden.
+            guard sourceRecord() != nil, frame(window) != nil else { return false }
+            let restored = restoreFrame()
+            resize(restored.size)
+            _ = move(restored.origin)
+            guard let actual = frame(window) else { return false }
+            return screens().contains(where: { $0.intersects(actual) })
+        }) { stopping in
+            guard let moved = frame(window), !screens().contains(where: { $0.intersects(moved) }) else { return 3 }
+            var ack: UInt8 = 1
+            guard write(STDOUT_FILENO, &ack, 1) == 1 else { return 3 }
+            var input = pollfd(fd: STDIN_FILENO, events: Int16(POLLIN), revents: 0)
+            var pending = Data()
+            var lastCheck = 0.0
+            while !stopping() {
+                let n = poll(&input, 1, 300)
+                if n < 0 { if errno == EINTR { continue }; return 4 }
+                if guardState.isBlockingCapture { return 0 }
+                if n > 0 {
+                    var bytes = [UInt8](repeating: 0, count: 512)
+                    let count = read(STDIN_FILENO, &bytes, bytes.count)
+                    guard count > 0 else { return 0 }
+                    pending.append(contentsOf: bytes.prefix(count))
+                    while let newline = pending.firstIndex(of: 10) {
+                        let fields = String(decoding: pending[..<newline], as: UTF8.self).split(separator: " ").compactMap { Int($0) }
+                        pending.removeSubrange(...newline)
+                        if fields.count == 2, fields.allSatisfy({ (32...16384).contains($0) }) {
+                            resize(CGSize(width: fields[0], height: fields[1]))
+                        }
                     }
+                    guard pending.count <= 64 else { return 4 }
                 }
-                guard pending.count <= 64 else { return 4 }
+                let now = ProcessInfo.processInfo.systemUptime
+                if now - lastCheck > 0.4 {
+                    lastCheck = now
+                    guard let actual = source() else { return 0 }
+                    let displays = screens()
+                    // During a swipe the compositor translates the source even when
+                    // Edge has not moved it. Avoid moving Edge back to its own Space.
+                    if displays.contains(where: { $0.intersects(actual.frame) }),
+                       let position = frame(window), displays.contains(where: { $0.intersects(position) }),
+                       !move(parkingPoint()) { return 4 }
+                }
             }
-            let now = ProcessInfo.processInfo.systemUptime
-            if now - lastCheck > 0.4 {
-                lastCheck = now
-                guard let actual = source() else { return 0 }
-                let displays = screens()
-                // During a swipe the compositor translates the source even when
-                // Edge has not moved it. Avoid moving Edge back to its own Space.
-                if displays.contains(where: { $0.intersects(actual.frame) }),
-                   let position = frame(window), displays.contains(where: { $0.intersects(position) }),
-                   !move(parkingPoint()) { return 4 }
-            }
+            return 0
         }
     }
 }
