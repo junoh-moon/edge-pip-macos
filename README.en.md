@@ -18,8 +18,8 @@ Use built-in Picture-in-Picture (PiP) in Microsoft Edge, Google Chrome, Chromium
 The DMG supports Apple silicon and Intel Macs running macOS 15 or later. [Download from GitHub Releases](https://github.com/junoh-moon/edge-pip-macos/releases/latest)
 
 1. Open **Edge PiP** in the DMG and click **Install**. Quit an existing copy of Edge PiP from the menu bar before upgrading with the DMG.
-2. Grant the requested macOS permissions, choose your browser, and follow the in-app instructions to add the extension once. You can reopen the guide from the menu bar.
-   The folder installation option opens the browser and reveals **EdgePiPControls** in Finder. Turn on **Developer mode**, click **Load unpacked**, then drag that folder from Finder into the picker.
+2. Grant the requested macOS permissions, choose your browser, and click **Install**. You can also start setup from the menu bar.
+   If the folder picker stays open, drag **EdgePiPControls** from Finder into the picker and click **Select** or **Open**.
 
 GitHub stable releases use ad hoc signing by default. If macOS blocks the first launch, see Apple’s instructions for approving an app. [Open an app on Mac](https://support.apple.com/en-us/102445)
 

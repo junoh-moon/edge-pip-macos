@@ -16,8 +16,8 @@ Microsoft Edge, Google Chrome, Chromium, Brave에서 기본 화면 속 화면(Pi
 Mac용 DMG는 Apple Silicon과 Intel을 지원합니다. [GitHub Releases](https://github.com/junoh-moon/edge-pip-macos/releases/latest)
 
 1. DMG에서 **Edge PiP**를 열고 **설치**를 누르십시오. 기존 Edge PiP를 사용 중이라면 먼저 메뉴 막대에서 종료하십시오.
-2. macOS가 요청하는 권한을 허용하고, 사용할 브라우저를 선택해 확장 설치 안내를 한 번 따르십시오. 메뉴 막대의 **브라우저 확장 설정…**에서 안내를 다시 열 수 있습니다.
-   **폴더 표시 및 브라우저 열기**를 누르면 Finder가 확장 폴더를 보여 줍니다. 브라우저에서 개발자 모드를 켜고 **Load unpacked**를 누른 뒤, Finder의 **EdgePiPControls** 폴더를 선택 창으로 끌어넣으십시오.
+2. macOS가 요청하는 권한을 허용하십시오. 사용할 브라우저를 선택하고 **설치**를 누르면 Edge PiP가 확장을 설치합니다. 메뉴 막대의 **브라우저 확장 설정…**에서도 시작할 수 있습니다.
+   폴더 선택 창이 남아 있으면 Finder에 표시된 **EdgePiPControls** 폴더를 선택 창으로 끌어넣고 **선택** 또는 **열기**를 누르십시오.
 
 GitHub 정식 릴리스는 기본적으로 임시 서명을 사용합니다. macOS가 앱 열기를 차단하면 Apple의 앱별 승인 안내를 확인하십시오. [macOS에서 앱 열기](https://support.apple.com/ko-kr/102445)
 
