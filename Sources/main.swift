@@ -190,6 +190,8 @@ final class Capture: NSObject, SCStreamOutput, SCStreamDelegate {
 final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     let menuItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     let state = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let pauseItem = NSMenuItem(title: "Edge PiP 일시중지", action: #selector(togglePause), keyEquivalent: "")
+    private var appPaused = false
     var panel: NSPanel!
     private var parked: ParkedPiP?
     private var parkAgainAfter: TimeInterval = 0
@@ -279,6 +281,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
         menuItem.button?.setAccessibilityLabel("Edge PiP")
         let menu = NSMenu()
         menu.addItem(state)
+        pauseItem.target = self
+        menu.addItem(pauseItem)
         menu.addItem(.separator())
         menu.addItem(withTitle: "Edge PiP 정보…", action: #selector(showAbout), keyEquivalent: "").target = self
         updater.start(menu: menu, idle: { [weak self] in
@@ -358,6 +362,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
             alert.runModal()
         }
     }
+    // Hand every PiP back to the browser and stop capturing until resumed.
+    @objc private func togglePause() {
+        appPaused.toggle()
+        pauseItem.title = appPaused ? "Edge PiP 다시 시작" : "Edge PiP 일시중지"
+        if appPaused { reset(); message("일시중지됨 · 브라우저 PiP 사용 중") }
+        else { retryAfter = 0; tick() }
+    }
     @objc private func showAbout() {
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "—"
         let build = Bundle.main.object(forInfoDictionaryKey: "CFBundleVersion") as? String ?? "—"
@@ -387,6 +398,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSWindowDelegate {
     func tick() {
         guard !updater.relaunching else { return }
         guard listening else { message("Edge PiP 연결을 시작할 수 없습니다"); return }
+        guard !appPaused else { return }
         if captureGuard.isBlockingCapture || link.state?.useNativePiP == true {
             resumeAfter = now + 0.55
             toolbar.orderOut(nil)
